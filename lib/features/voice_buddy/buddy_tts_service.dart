@@ -59,8 +59,9 @@ class BuddyTtsService {
   ];
 
   static const List<(String, String)> _furinaWakeRepliesEn = [
-    ('audio/furina/wake_1_en.mp3', 'Yes? What is it?'),
+    ('audio/furina/wake_1_en.mp3', 'Yes, how can I help, dear?'),
     ('audio/furina/wake_2_en.mp3', 'Hey! What would you like to ask?'),
+    ('audio/furina/wake_3_en.mp3', 'Haiii... need something, honey?'),
   ];
 
   static const List<(String, String)> _janeWakeReplies = [
@@ -137,6 +138,8 @@ class BuddyTtsService {
             switch (p) {
               BuddyVoiceProfile.john =>
                 'Hey bro, you yawned twice in five minutes! Pull over for a quick rest if you feel sleepy.',
+              BuddyVoiceProfile.furina =>
+                'Hey, you yawned twice in five minutes! If you are getting sleepy, please pull over for a bit.',
               _ =>
                 'Hey, you yawned twice in five minutes! If you are getting sleepy, please pull over for a bit.',
             },
