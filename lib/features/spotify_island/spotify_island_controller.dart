@@ -736,11 +736,58 @@ class SpotifyIslandController extends ChangeNotifier {
 
     if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
 
-    // ── LANGKAH 1B: Jika backend mengembalikan yt_video_id (karena server terblokir label),
-    // ekstrak langsung stream audio m4a penuh menggunakan IP HP pengguna sendiri.
-    // Gunakan hasil prewarm jika sudah siap saat asisten berbicara, lalu putar langsung via UrlSource (instan <0.5s)!
-    if (resolvedYtVideoId != null &&
-        resolvedYtVideoId.isNotEmpty) {
+    // ── PRIORITAS 1: JIKA BACKEND MENYEDIAKAN DIRECT / DOWNLOAD URL (SoundCloud / JioSaavn / Server Audio)
+    // Putar LANGSUNG audio resmi tanpa perlu repot ekstraksi YouTube di HP!
+
+    // 1A: URL Progresif langsung (MP3/M4A)
+    if (resolvedUrl != null && (resolvedMode == 'direct_url' || resolvedMode == 'direct') && resolvedUrl.startsWith('http')) {
+      try {
+        await _audioPlayer.setVolume(0.92);
+        await _audioPlayer.play(UrlSource(resolvedUrl));
+        if (sessionToken != _playSessionToken) return;
+        return;
+      } catch (_) {
+        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+      }
+    }
+
+    // 1B: Unduh file audio utuh dari backend (misal SoundCloud full-track via backend proxy)
+    // Ini yang membuat lagu seperti Still Into You Paramore langsung lancar jaya!
+    if (resolvedUrl != null && resolvedUrl.isNotEmpty && (resolvedMode == 'download' || !resolvedUrl.startsWith('http'))) {
+      final fullDownloadUrl = resolvedUrl.startsWith('http')
+          ? resolvedUrl
+          : '$baseUrl$resolvedUrl';
+      try {
+        final fileResp = await _http
+            .get(Uri.parse(fullDownloadUrl))
+            .timeout(const Duration(seconds: 12));
+        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+        if (fileResp.statusCode == 200 && fileResp.bodyBytes.length > 8192) {
+          final dir = await getTemporaryDirectory();
+          final ext = (resolvedMime ?? '').contains('mpeg') ? 'mp3' : 'mp4';
+          final nextFile = File('${dir.path}/buddy_track_$sessionToken.$ext');
+          await nextFile.writeAsBytes(fileResp.bodyBytes, flush: true);
+          if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
+            unawaited(nextFile.delete().catchError((_) => nextFile));
+            return;
+          }
+          final prevFile = _activeMusicFile;
+          _activeMusicFile = nextFile;
+          if (prevFile != null && prevFile.path != nextFile.path) {
+            unawaited(prevFile.delete().catchError((_) => prevFile));
+          }
+          await _audioPlayer.setVolume(0.92);
+          await _audioPlayer.play(DeviceFileSource(nextFile.path));
+          return;
+        }
+      } catch (_) {
+        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+      }
+    }
+
+    // ── PRIORITAS 2: JIKA TIDAK ADA DIRECT/DOWNLOAD STREAM, GUNAKAN YOUTUBE MUSIC (YoutubeExplode)
+    // Ekstrak audio m4a penuh langsung menggunakan IP HP pengguna.
+    if (resolvedYtVideoId != null && resolvedYtVideoId.isNotEmpty) {
       if (_prewarmYtQuery == track.spotifyQuery.trim() && _prewarmYtUrlFuture != null) {
         try {
           final prewarmedUrl = await _prewarmYtUrlFuture;
@@ -768,7 +815,7 @@ class SpotifyIslandController extends ChangeNotifier {
         if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
         if (audioStream != null) {
           final ytAudioUrl = audioStream.url.toString();
-          // 1) Utama: putar langsung via UrlSource (mulai instan tanpa tunggu unduh penuh!)
+          // 1) Utama: putar langsung via UrlSource
           if (ytAudioUrl.startsWith('http')) {
             if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
               _durationSec = resolvedDur.toDouble();
@@ -782,8 +829,7 @@ class SpotifyIslandController extends ChangeNotifier {
             if (started) return;
           }
 
-          // 2) Cadangan: jika UrlSource ditolak (mis. 403 header), unduh ke file temp via YoutubeHttpClient
-          // Unduh chunk demi chunk — mulai putar begitu cukup data masuk (>= 256 KB)
+          // 2) Cadangan: chunk download
           try {
             final dir = await getTemporaryDirectory();
             final nextFile = File('${dir.path}/buddy_track_$sessionToken.m4a');
@@ -798,7 +844,6 @@ class SpotifyIslandController extends ChangeNotifier {
                   }
                   sink.add(chunk);
                   bytesWritten += chunk.length;
-                  // Mulai putar begitu ada >256 KB — tidak perlu tunggu unduh penuh
                   if (!startedPlaying && bytesWritten >= 262144) {
                     startedPlaying = true;
                     await sink.flush();
@@ -812,7 +857,7 @@ class SpotifyIslandController extends ChangeNotifier {
                     }
                   }
                 }
-              })().timeout(const Duration(seconds: 60));
+              })().timeout(const Duration(seconds: 30));
               await sink.flush();
             } finally {
               await sink.close();
@@ -851,56 +896,9 @@ class SpotifyIslandController extends ChangeNotifier {
           }
         }
       } catch (_) {
-        // YoutubeExplode gagal/timeout → lanjut ke fallback berikutnya
         if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
       } finally {
         yt.close();
-      }
-    }
-
-    // ── LANGKAH 2A: Putar dari URL progresif langsung (MP3/M4A)
-    // Backend mengirim mode='direct_url' (bukan 'direct')
-    if (resolvedUrl != null && (resolvedMode == 'direct_url' || resolvedMode == 'direct') && resolvedUrl.startsWith('http')) {
-      try {
-        await _audioPlayer.setVolume(0.92);
-        await _audioPlayer.play(UrlSource(resolvedUrl));
-        if (sessionToken != _playSessionToken) return;
-        return;
-      } catch (_) {
-        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
-      }
-    }
-
-    // ── LANGKAH 2B: Unduh file audio penuh ke cache lokal lalu putar lewat DeviceFileSource (0:00 -> selesai!)
-    if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
-      final fullDownloadUrl = resolvedUrl.startsWith('http')
-          ? resolvedUrl
-          : '$baseUrl$resolvedUrl';
-      try {
-        final fileResp = await _http
-            .get(Uri.parse(fullDownloadUrl))
-            .timeout(const Duration(seconds: 18));
-        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
-        if (fileResp.statusCode == 200 && fileResp.bodyBytes.length > 8192) {
-          final dir = await getTemporaryDirectory();
-          final ext = (resolvedMime ?? '').contains('mpeg') ? 'mp3' : 'mp4';
-          final nextFile = File('${dir.path}/buddy_track_$sessionToken.$ext');
-          await nextFile.writeAsBytes(fileResp.bodyBytes, flush: true);
-          if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
-            unawaited(nextFile.delete().catchError((_) => nextFile));
-            return;
-          }
-          final prevFile = _activeMusicFile;
-          _activeMusicFile = nextFile;
-          if (prevFile != null && prevFile.path != nextFile.path) {
-            unawaited(prevFile.delete().catchError((_) => prevFile));
-          }
-          await _audioPlayer.setVolume(0.92);
-          await _audioPlayer.play(DeviceFileSource(nextFile.path));
-          return;
-        }
-      } catch (_) {
-        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
       }
     }
 
