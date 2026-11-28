@@ -562,7 +562,7 @@ class SpotifyIslandController extends ChangeNotifier {
             videoId,
             ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
           )
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 5));
     } catch (_) {
       try {
         manifest = await yt.videos.streamsClient
@@ -570,7 +570,7 @@ class SpotifyIslandController extends ChangeNotifier {
               videoId,
               ytClients: [YoutubeApiClient.tv, YoutubeApiClient.android],
             )
-            .timeout(const Duration(seconds: 12));
+            .timeout(const Duration(seconds: 5));
       } catch (_) {
         manifest = null;
       }
