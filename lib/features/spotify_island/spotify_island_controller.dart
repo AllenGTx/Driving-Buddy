@@ -557,20 +557,21 @@ class SpotifyIslandController extends ChangeNotifier {
   ) async {
     StreamManifest? manifest;
     try {
+      // Prioritas 1: YoutubeApiClient.android terbukti paling stabil & instan (<1 detik) tanpa blokir bot!
       manifest = await yt.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
+            ytClients: [YoutubeApiClient.android],
           )
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 4));
     } catch (_) {
       try {
         manifest = await yt.videos.streamsClient
             .getManifest(
               videoId,
-              ytClients: [YoutubeApiClient.tv, YoutubeApiClient.android],
+              ytClients: [YoutubeApiClient.ios, YoutubeApiClient.androidVr],
             )
-            .timeout(const Duration(seconds: 5));
+            .timeout(const Duration(seconds: 4));
       } catch (_) {
         manifest = null;
       }
