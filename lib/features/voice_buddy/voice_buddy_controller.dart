@@ -1205,13 +1205,11 @@ class VoiceBuddyController extends ChangeNotifier {
     // ── Pre-resolve / pre-warm URL stream audio secara paralel sementara AI mengucapkan konfirmasi!
     unawaited(spotifyCtrl.prewarmTrackStream(track));
 
-    // ── 1. Ucapkan konfirmasi AI TERLEBIH DAHULU sampai selesai, baru putar audio!
-    // Ini mencegah audio lagu sempat berbunyi sebelum AI selesai berbicara.
+    // ── 1. Ucapkan konfirmasi AI TERLEBIH DAHULU sampai selesai.
+    // Teks konfirmasi baru muncul saat suara mulai berbunyi (bukan saat masih searching).
     final confirmMsg = isEn
         ? 'Okay, playing ${track.title} by ${track.artist} now!'
         : 'Oke, aku puterin ${track.title} dari ${track.artist} sekarang ya!';
-    _replyText = confirmMsg;
-    notifyListeners();
     await _tts.speakReply(
       profile: profile,
       text: confirmMsg,
@@ -1223,35 +1221,13 @@ class VoiceBuddyController extends ChangeNotifier {
     );
     if (turnId != _turnId) return true;
 
-    // ── 2. Putar lagu langsung via In-App Stream Engine (tidak perlu Spotify Premium / tidak buka Spotify)
-    // playSongOnIsland: ambil audio dari backend /music/stream → putar di AudioPlayer Flutter di dalam app
-    try {
-      await spotifyCtrl.playSongOnIsland(
+    // ── 2. Langsung masuk mode idle; loading & pemutaran berlangsung di Dynamic Island
+    unawaited(
+      spotifyCtrl.playSongOnIsland(
         track,
         isDrivingSession: _isDrivingActive,
-      );
-    } catch (e) {
-      // Fallback: beritahu user jika gagal stream
-      final errMsg = isEn
-          ? 'Sorry, I couldn\'t stream that song right now. Please check your internet connection and try again.'
-          : 'Maaf, lagunya belum bisa diputar sekarang. Periksa koneksi internet kamu dan coba lagi ya.';
-      _replyText = errMsg;
-      notifyListeners();
-      await _tts.speakReply(
-        profile: profile,
-        text: errMsg,
-        onPlaybackStart: () {
-          if (turnId != _turnId) return;
-          _replyText = errMsg;
-          _setPhase(SiriOrbPhase.speaking);
-        },
-      );
-      if (turnId != _turnId) return true;
-      _scheduleDismissAndResume();
-      return true;
-    }
-
-    if (turnId != _turnId) return true;
+      ),
+    );
     await dismissSheet();
     return true;
   }

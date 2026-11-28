@@ -595,6 +595,31 @@ class SpotifyIslandController extends ChangeNotifier {
         : manifest.audioOnly.withHighestBitrate();
   }
 
+  /// Putar URL dan verifikasi benar-benar masuk state `playing` dalam [timeout].
+  /// Jika MediaPlayer Android macet/403 (mis. googlevideo tanpa header), stop & kembalikan `false`
+  /// agar langsung lanjut ke unduhan chunked YoutubeExplode dalam <5 detik.
+  Future<bool> _playUrlAndVerifyStarted(
+    String url, {
+    required int sessionToken,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    try {
+      await _audioPlayer.setVolume(0.92);
+      await _audioPlayer.play(UrlSource(url));
+      final deadline = DateTime.now().add(timeout);
+      while (DateTime.now().isBefore(deadline)) {
+        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
+          return false;
+        }
+        if (_isPlaying) return true;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+      if (_isPlaying) return true;
+      await _audioPlayer.stop();
+    } catch (_) {}
+    return false;
+  }
+
   /// Pre-resolve metadata stream audio + URL YoutubeExplode secara paralel saat asisten berbicara.
   Future<void> prewarmTrackStream(SpotifyTrackInfo track) async {
     final q = track.spotifyQuery.trim();
@@ -725,10 +750,12 @@ class SpotifyIslandController extends ChangeNotifier {
               _durationSec = resolvedDur.toDouble();
               notifyListeners();
             }
-            await _audioPlayer.setVolume(0.92);
-            await _audioPlayer.play(UrlSource(prewarmedUrl));
-            if (sessionToken != _playSessionToken) return;
-            return;
+            final started = await _playUrlAndVerifyStarted(
+              prewarmedUrl,
+              sessionToken: sessionToken,
+            );
+            if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+            if (started) return;
           }
         } catch (_) {
           if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
@@ -743,18 +770,16 @@ class SpotifyIslandController extends ChangeNotifier {
           final ytAudioUrl = audioStream.url.toString();
           // 1) Utama: putar langsung via UrlSource (mulai instan tanpa tunggu unduh penuh!)
           if (ytAudioUrl.startsWith('http')) {
-            try {
-              if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
-                _durationSec = resolvedDur.toDouble();
-                notifyListeners();
-              }
-              await _audioPlayer.setVolume(0.92);
-              await _audioPlayer.play(UrlSource(ytAudioUrl));
-              if (sessionToken != _playSessionToken) return;
-              return;
-            } catch (_) {
-              if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+            if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
+              _durationSec = resolvedDur.toDouble();
+              notifyListeners();
             }
+            final started = await _playUrlAndVerifyStarted(
+              ytAudioUrl,
+              sessionToken: sessionToken,
+            );
+            if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+            if (started) return;
           }
 
           // 2) Cadangan: jika UrlSource ditolak (mis. 403 header), unduh ke file temp via YoutubeHttpClient
