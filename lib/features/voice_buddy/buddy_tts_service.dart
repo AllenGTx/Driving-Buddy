@@ -485,11 +485,35 @@ class BuddyTtsService {
         nextPrefetch = _fetchCloudTtsBytes(chunks[1], profile: profile);
       }
 
-      final firstStatus = await _playCloudChunk(
+      // Retry logic: coba 2x lagi (backoff 1.5s, 3s) sebelum menyerah dengan 503.
+      // Ini mencegah Furina langsung "tired" hanya karena ZeroGPU queue sesaat penuh.
+      _CloudTtsStatus firstStatus = await _playCloudChunk(
         chunks[0],
         profile: profile,
         onAudioReady: fireStartOnce,
       );
+      if (_cancelled) return false;
+
+      if (firstStatus == _CloudTtsStatus.exhausted503 && profile == BuddyVoiceProfile.furina) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        if (!_cancelled) {
+          firstStatus = await _playCloudChunk(
+            chunks[0],
+            profile: profile,
+            onAudioReady: fireStartOnce,
+          );
+        }
+        if (!_cancelled && firstStatus == _CloudTtsStatus.exhausted503) {
+          await Future<void>.delayed(const Duration(milliseconds: 3000));
+          if (!_cancelled) {
+            firstStatus = await _playCloudChunk(
+              chunks[0],
+              profile: profile,
+              onAudioReady: fireStartOnce,
+            );
+          }
+        }
+      }
       if (_cancelled) return false;
 
       if (firstStatus == _CloudTtsStatus.played) {
@@ -517,8 +541,7 @@ class BuddyTtsService {
       // barulah putar tired.wav & pindah otomatis ke Jane!
       if (profile == BuddyVoiceProfile.furina &&
           firstStatus == _CloudTtsStatus.exhausted503 &&
-          !_cancelled) {
-        final isEn = LanguageService.instance.isEnglish;
+          !_cancelled) {        final isEn = LanguageService.instance.isEnglish;
         final tiredAsset = isEn ? furinaTiredAssetEn : furinaTiredAsset;
         final tiredTxt = isEn ? furinaTiredTextEn : furinaTiredText;
         final tiredBytes = await _loadAssetBytes('assets/$tiredAsset');

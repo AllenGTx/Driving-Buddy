@@ -204,9 +204,9 @@ class BuddySttService {
               numChannels: 1,
               autoGain: true,
               echoCancel: true,
-              noiseSuppress: true,
+              noiseSuppress: false,
               androidConfig: AndroidRecordConfig(
-                audioSource: AndroidAudioSource.voiceRecognition,
+                audioSource: AndroidAudioSource.mic,
                 manageBluetooth: false,
               ),
             ),
@@ -226,19 +226,19 @@ class BuddySttService {
                 : -60.0;
 
             // Kalibrasi baseline SEKALI di awal tanpa meracuni lantai bising tiap jendela berulang!
-            // Jika suara keras muncul tepat saat awal loop, cap pada -38 dB agar tetap peka.
+            // Jika suara keras muncul tepat saat awal loop, cap pada -42 dB agar tetap peka.
             if (!calibratedOnce) {
-              rollingAmbientDb = curDb.clamp(-58.0, -40.0);
+              rollingAmbientDb = curDb.clamp(-58.0, -42.0);
               calibratedOnce = true;
             } else if (!heardBurst && curDb < rollingAmbientDb + 3.0) {
               rollingAmbientDb =
-                  (rollingAmbientDb * 0.90 + curDb * 0.10).clamp(-58.0, -32.0);
+                  (rollingAmbientDb * 0.90 + curDb * 0.10).clamp(-58.0, -36.0);
             }
 
-            // onsetDb: lebih rendah = lebih sensitif dari jarak jauh (posisi mengemudi ~50-70cm)
-            final onsetDb = math.max(-52.0, rollingAmbientDb + 1.5);
+            // onsetDb: lebih rendah = lebih sensitif dari jarak jauh (30-70cm), baik saat hening maupun ada musik
+            final onsetDb = math.max(-54.0, rollingAmbientDb + 0.8);
             final endDb = heardBurst
-                ? math.max(rollingAmbientDb + 0.8, burstPeakDb - 16.0)
+                ? math.max(rollingAmbientDb + 0.2, burstPeakDb - 18.0)
                 : onsetDb;
 
             if (curDb >= endDb) {
@@ -253,8 +253,8 @@ class BuddySttService {
               }
             } else if (heardBurst) {
               quietAfterSpeechTicks++;
-              // Jeda ~420ms (7 tick x 60ms) agar sapaan 2 kata ("Yo John", "Hei Jane") tidak terpotong di tengah!
-              if (quietAfterSpeechTicks >= 7 && !windowDone.isCompleted) {
+              // Jeda ~840ms (14 tick x 60ms) agar sapaan 2 kata ("Hey Jane", "Yo Furina") tidak terpotong di tengah!
+              if (quietAfterSpeechTicks >= 14 && !windowDone.isCompleted) {
                 windowDone.complete();
               }
             } else {
@@ -284,7 +284,7 @@ class BuddySttService {
           break;
         }
 
-        if (heardBurst && speechTicks >= 2) {
+        if (heardBurst && speechTicks >= 1) {
           final text = await _uploadToServerStt(
             filePath: segPath,
             buddyNameHint: BuddyVoiceConfig.instance.activeNickname,

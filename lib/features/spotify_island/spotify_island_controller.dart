@@ -307,11 +307,11 @@ class SpotifyIslandController extends ChangeNotifier {
     }
   }
 
-  /// Kecilkan volume musik sementara saat asisten suara sedang berbicara agar suara Buddy terdengar jelas.
-  Future<void> setBuddySpeechDucking(bool duck) async {
+  /// Kecilkan/mute volume musik sementara saat asisten suara mendengarkan atau berbicara.
+  Future<void> setBuddySpeechDucking(bool duck, {bool fullMute = false}) async {
     if (!_isVisible) return;
     try {
-      await _audioPlayer.setVolume(duck ? 0.20 : 0.92);
+      await _audioPlayer.setVolume(duck ? (fullMute ? 0.0 : 0.20) : 0.92);
     } catch (_) {}
   }
 
@@ -563,17 +563,27 @@ class SpotifyIslandController extends ChangeNotifier {
             videoId,
             ytClients: [YoutubeApiClient.android],
           )
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 5));
     } catch (_) {
       try {
+        // Prioritas 2: mweb lebih jarang kena rate-limit daripada ios/androidVr di IP mobile
         manifest = await yt.videos.streamsClient
             .getManifest(
               videoId,
-              ytClients: [YoutubeApiClient.ios, YoutubeApiClient.androidVr],
+              ytClients: [YoutubeApiClient.mweb],
             )
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
       } catch (_) {
-        manifest = null;
+        try {
+          manifest = await yt.videos.streamsClient
+              .getManifest(
+                videoId,
+                ytClients: [YoutubeApiClient.ios, YoutubeApiClient.androidVr],
+              )
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {
+          manifest = null;
+        }
       }
     }
     if (manifest == null || manifest.audioOnly.isEmpty) return null;
@@ -599,10 +609,11 @@ class SpotifyIslandController extends ChangeNotifier {
   /// Putar URL dan verifikasi benar-benar masuk state `playing` dalam [timeout].
   /// Jika MediaPlayer Android macet/403 (mis. googlevideo tanpa header), stop & kembalikan `false`
   /// agar langsung lanjut ke unduhan chunked YoutubeExplode dalam <5 detik.
+  /// Timeout dinaikkan ke 8 detik agar buffering jaringan mobile tidak salah dianggap gagal.
   Future<bool> _playUrlAndVerifyStarted(
     String url, {
     required int sessionToken,
-    Duration timeout = const Duration(seconds: 4),
+    Duration timeout = const Duration(seconds: 8),
   }) async {
     try {
       await _audioPlayer.setVolume(0.92);
@@ -845,7 +856,8 @@ class SpotifyIslandController extends ChangeNotifier {
                   }
                   sink.add(chunk);
                   bytesWritten += chunk.length;
-                  if (!startedPlaying && bytesWritten >= 262144) {
+                  // 128 KB cukup untuk ~1 detik audio M4A 128kbps — lebih cepat mulai play di jaringan mobile.
+                  if (!startedPlaying && bytesWritten >= 131072) {
                     startedPlaying = true;
                     await sink.flush();
                     if (sessionToken == _playSessionToken && _isVisible && !_isClosing) {

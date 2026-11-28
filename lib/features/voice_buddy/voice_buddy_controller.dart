@@ -633,11 +633,11 @@ class VoiceBuddyController extends ChangeNotifier {
     }
     _setPhase(SiriOrbPhase.listening);
 
-    // Kecilkan musik saat mikrofon aktif agar tidak terdeteksi sebagai suara pengguna
+    // Mute penuh musik saat mikrofon aktif dan await sebelum STT mulai agar tidak ada audio bocor ke mic
     final spotifyCtrlListen = SpotifyIslandController.instance;
     final wasMusicPlaying = spotifyCtrlListen.isPlaying;
     if (wasMusicPlaying) {
-      unawaited(spotifyCtrlListen.setBuddySpeechDucking(true));
+      await spotifyCtrlListen.setBuddySpeechDucking(true, fullMute: true);
     }
 
     final query = await _stt.captureAndTranscribeCommand(
