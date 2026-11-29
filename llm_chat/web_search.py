@@ -43,9 +43,45 @@ _SEARCH_TRIGGER_PATTERNS = re.compile(
     r"mpl|mobile\s+legends|mlbb|rrq|evos|onic|alter\s+ego|aura|bigetron|"
     r"valorant|vct|dota\s+2|the\s+international|csgo|cs2|pubg|free\s+fire|ffws|"
     r"league\s+of\s+legends|lol|worlds|lck|lpl|t1\b|esport|e-sport|turnamen|"
-    # Formula 1 & balap
-    r"formula\s+1|f1|grand\s+prix|gp\s+\w+|verstappen|hamilton|leclerc|norris|sainz|alonso|"
-    r"red\s+bull|ferrari|mercedes|mclaren|"
+    # F1 & balap
+    r"formula\s*1|f1|grand\s+prix|gp\s+\w+|verstappen|hamilton|leclerc|norris|sainz|alonso|"
+    r"red\s+bull|ferrari|mercedes|mclaren|motogp|crash|kecelakaan|pole\s+position|"
+    # Rekor, Atlet & Sejarah Olahraga
+    r"ring|cincin|final\s+nba|playoff|playoffs|game\s+7|mvp|jordan|michael\s+jordan|lebron|curry|stephen\s+curry|"
+    r"ppg|rpg|apg|assist|rebound|bellingham|jude\s+bellingham|pindah|transfer|klub\s+sebelum|juara\s+f1|juara\s+dunia|"
+    r"juara\s+uel|juara\s+liga|juara\s+ucl|juara|tahun\s+20\d{2}|tahun\s+19\d{2}|uel\b|"
+    # Otomotif, Motor & Mobil
+    r"mobil|motor|mesin|oli|transmisi|kopling|rem\s+blong|aki|radiator|busi|injeksi|karburator|turbo|ev\b|listrik|bengkel|"
+    r"cara\s+memperbaiki|servis|ban\s+bocor|tekanan\s+angin|konsumsi\s+bbm|bensin|"
+    # Pembangunan, Konstruksi, Ekonomi & Bisnis Global
+    r"konstruksi|pembangunan|tol|ikn|proyek|beton|infrastruktur|arsitektur|"
+    r"saham|ihsg|msci|reksadana|obligasi|inflasi|bunga\s+bank|the\s+fed|ekonomi|investasi|ekspor|impor|tarif|"
+    # Life Skill, Masak, Kopi, Fashion, Gaya Hidup
+    r"cara\s+memasak|resep|bumbu|seduh\s+kopi|menyeduh|v60|espresso|aeropress|kopi|"
+    r"sepatu|sneakers|jordan|nike|adidas|fashion|outfit|baju|jaket|bahan\s+kain|"
+    # Pop Culture, Gaming, Anime, Manga, Film & Series
+    r"cyberpunk|johnny\s+silverhand|gta|wukong|black\s+myth|genshin|honkai|game\s+|rilis\s+tgl|rilis\s+tanggal|spesifikasi|minimum\s+spec|"
+    r"anime|manga|heroine|fragrant\s+flower|flagrant\s+flower|kaoru\s+hana|blue\s+box|ao\s+no\s+hako|bleach|black\s+clover|asta|dante|lucifero|"
+    r"naruto|boruto|shinobi|kaguya|spider[-\s]?man|spiderman|amazing\s+spider|andrew\s+garfield|tom\s+holland|tobey|punisher|frank\s+castle|daredevil|bullseye|"
+    r"thanos|doctor\s+strange|dr\s+strange|iron\s+man|tony\s+stark|thunderbolts|black\s+panther|capt\s+amerika|captain\s+america|avengers|marvel|dc\b|batman|superman|"
+    r"film\s+|aktor|aktris|pemeran|diperankan|"
+    # Internet, Streamer, Content Creator & Meme Culture
+    r"ishowspeed|speed|windah|windah\s+basudara|mas\s+amba|amba|ambasing|rusdi|ironi|meme|tiktok|youtuber|streamer|vtuber|"
+    # Politik, Pemerintahan & Hubungan Internasional
+    r"politik|partai|pemerintah|presiden|perdana\s+menteri|kabinet|apbn|pajak|anggaran|pilpres|pemilu|jokowi|prabowo|trump|donald\s+trump|kamala|biden|"
+    r"israel|palestina|gaza|iran|rusia|ukraina|china|tiongkok|amerika|jerman|sayap\s+kanan|sayap\s+kiri|ideologi|komunis|fasis|nazi|hitler|weimar|"
+    r"perang\s+dunia|serangan\s+siber|cyber\s+attack|hacker|kebocoran\s+data|ransomware|"
+    # Musik, Musisi, Lagu & Soundtrack
+    r"penyanyi|pencipta\s+lagu|penulis\s+lagu|lirik|lagu|album|soundtrack|ost|opening|ending|mcr|my\s+chemical\s+romance|"
+    r"cancer|the\s+script|the\s+man\s+who\s+cant\s+be\s+moved|hannah\s+montana|miley\s+cyrus|tatsuya\s+kitani|jujutsu\s+kaisen|jkk|ao\s+no\s+sumika|specialz|"
+    # Flora, Bunga, Fauna & Hewan
+    r"bunga|tanaman|tumbuhan|flora|daun|akar|anggrek|mawar|melati|tulip|rafflesia|bangkai|pupuk|fotosintesis|"
+    r"hewan|binatang|fauna|mamalia|reptil|amfibi|burung|ikan|kucing|anjing|harimau|gajah|komodo|spesies|habitat|punah|"
+    # Sejarah Dunia & Indonesia
+    r"sejarah|kerajaan|majapahit|sriwijaya|mataram|soekarno|hatta|kemerdekaan|proklamasi|voc|belanda|penjajahan|revolusi|"
+    r"romawi|yunani|mesir\s+kuno|piramida|firaun|ottoman|dinasti|"
+    # Panduan, Tutorial & Cara Melakukan Sesuatu (How-To)
+    r"tutorial|cara\s+membuat|cara\s+mengatasi|langkah|panduan|tips|trik|bagaimana\s+cara|step\s+by\s+step|"
     # Olimpiade & olahraga lain
     r"olimpiade|asian\s+games|sea\s+games|paralimpik|medali|"
     r"bulu\s+tangkis|bulutangkis|kevin\s+sanjaya|ginting|jonatan|"
@@ -138,25 +174,80 @@ async def _fetch_bing_rss(client: httpx.AsyncClient, query: str) -> List[str]:
         return []
 
 
-async def _fetch_wikipedia_summary(client: httpx.AsyncClient, query: str) -> List[str]:
-    url = (
-        "https://id.wikipedia.org/w/api.php?action=query&list=search"
-        f"&srsearch={urllib.parse.quote(query)}&utf8=1&format=json&srlimit=2"
-    )
+async def _fetch_duckduckgo_snippets(client: httpx.AsyncClient, query: str) -> List[str]:
+    """Ambil ringkasan hasil pencarian web umum dari DuckDuckGo HTML."""
     try:
-        resp = await client.get(url)
+        resp = await client.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": query},
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"},
+        )
         if resp.status_code != 200:
             return []
-        items = (resp.json().get("query") or {}).get("search") or []
+        snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', resp.text, re.DOTALL)
         out: List[str] = []
-        for it in items[:2]:
-            title = _strip_html(it.get("title") or "")
-            snip = _strip_html(it.get("snippet") or "")
-            if title and snip:
-                out.append(f"[Wikipedia: {title}] {snip}"[:220])
+        for s in snippets[:4]:
+            clean = _strip_html(s)
+            if clean and len(clean) > 25:
+                out.append(f"[Web Search: {clean}]"[:260])
         return out
-    except Exception:
+    except Exception as exc:
+        log.debug("[WebSearch] DuckDuckGo snippets gagal: %s", exc)
         return []
+
+
+async def _fetch_yahoo_snippets(client: httpx.AsyncClient, query: str) -> List[str]:
+    """Ambil ringkasan hasil pencarian web dari Yahoo Search (mendukung query budaya pop, olahraga lama, profil figur)."""
+    try:
+        url = f"https://search.yahoo.com/search?p={urllib.parse.quote(query)}"
+        resp = await client.get(url, timeout=3.5)
+        if resp.status_code != 200:
+            return []
+        snippets = re.findall(r'<div class="compText[^"]*">(.*?)</div>', resp.text)
+        out: List[str] = []
+        for s in snippets[:4]:
+            clean = _strip_html(s)
+            if clean and len(clean) > 25 and "search only for" not in clean.lower():
+                out.append(f"[Web Yahoo: {clean}]"[:260])
+        return out
+    except Exception as exc:
+        log.debug("[WebSearch] Yahoo snippets gagal: %s", exc)
+        return []
+
+
+async def _fetch_wikipedia_summary(client: httpx.AsyncClient, query: str) -> List[str]:
+    """Ambil ringkasan artikel ensiklopedia dari Wikipedia ID dan Wikipedia EN."""
+    out: List[str] = []
+    headers = {"User-Agent": "DrivingBuddy/1.0 (contact@drivingbuddy.local)"}
+    # Coba Wikipedia Indonesia dan EN secara bersamaan
+    async def _query_wiki(lang: str, q: str) -> List[str]:
+        res: List[str] = []
+        try:
+            url = (
+                f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search"
+                f"&srsearch={urllib.parse.quote(q)}&utf8=1&format=json&srlimit=2"
+            )
+            r = await client.get(url, headers=headers, timeout=3.5)
+            if r.status_code == 200:
+                items = (r.json().get("query") or {}).get("search") or []
+                for it in items[:2]:
+                    title = _strip_html(it.get("title") or "")
+                    snip = _strip_html(it.get("snippet") or "")
+                    if title and snip and len(snip) > 20:
+                        res.append(f"[Wikipedia {lang.upper()}: {title}] {snip}"[:240])
+        except Exception:
+            pass
+        return res
+
+    wiki_results = await asyncio.gather(
+        _query_wiki("id", query),
+        _query_wiki("en", query),
+        return_exceptions=True,
+    )
+    for w_list in wiki_results:
+        if isinstance(w_list, list):
+            out.extend(w_list)
+    return out
 
 
 _MONTH_MAP = {
@@ -206,7 +297,7 @@ _TEAM_ALIASES = (
     (re.compile(r"\bbali\s+united\b", re.I), "Bali United", ("bali united",)),
     (re.compile(r"\bpsm\b", re.I), "PSM Makassar", ("psm",)),
     (re.compile(r"\btimnas(?:\s+indonesia)?\b", re.I), "Indonesia", ("indonesia",)),
-    # NBA Basketball
+    # NBA Basketball — Lengkap 30 Tim & Divisi
     (re.compile(r"\b(?:lakers|los\s+angeles\s+lakers)\b", re.I), "Lakers", ("lakers",)),
     (re.compile(r"\b(?:celtics|boston\s+celtics)\b", re.I), "Celtics", ("celtics",)),
     (re.compile(r"\b(?:warriors|golden\s+state)\b", re.I), "Warriors", ("warriors",)),
@@ -216,6 +307,27 @@ _TEAM_ALIASES = (
     (re.compile(r"\b(?:nuggets|denver\s+nuggets)\b", re.I), "Nuggets", ("nuggets",)),
     (re.compile(r"\b(?:bucks|milwaukee\s+bucks)\b", re.I), "Bucks", ("bucks",)),
     (re.compile(r"\b(?:knicks|new\s+york\s+knicks)\b", re.I), "Knicks", ("knicks",)),
+    (re.compile(r"\b(?:nets|brooklyn\s+nets)\b", re.I), "Nets", ("nets",)),
+    (re.compile(r"\b(?:spurs|san\s+antonio(?:\s+spurs)?)\b", re.I), "Spurs", ("spurs", "san antonio")),
+    (re.compile(r"\b(?:trail\s*blazers|blazers|portland(?:\s+trail\s+blazers)?)\b", re.I), "Trail Blazers", ("trail blazers", "blazers", "portland")),
+    (re.compile(r"\b(?:clippers|la\s+clippers)\b", re.I), "Clippers", ("clippers",)),
+    (re.compile(r"\b(?:mavericks|mavs|dallas(?:\s+mavericks)?)\b", re.I), "Mavericks", ("mavericks", "mavs", "dallas")),
+    (re.compile(r"\b(?:rockets|houston(?:\s+rockets)?)\b", re.I), "Rockets", ("rockets", "houston")),
+    (re.compile(r"\b(?:grizzlies|memphis(?:\s+grizzlies)?)\b", re.I), "Grizzlies", ("grizzlies", "memphis")),
+    (re.compile(r"\b(?:pelicans|new\s+orleans(?:\s+pelicans)?)\b", re.I), "Pelicans", ("pelicans", "new orleans")),
+    (re.compile(r"\b(?:timberwolves|wolves|minnesota(?:\s+timberwolves)?)\b", re.I), "Timberwolves", ("timberwolves", "wolves", "minnesota")),
+    (re.compile(r"\b(?:thunder|okc|oklahoma\s+city(?:\s+thunder)?)\b", re.I), "Thunder", ("thunder", "okc", "oklahoma city")),
+    (re.compile(r"\b(?:jazz|utah(?:\s+jazz)?)\b", re.I), "Jazz", ("jazz", "utah")),
+    (re.compile(r"\b(?:kings|sacramento(?:\s+kings)?)\b", re.I), "Kings", ("kings", "sacramento")),
+    (re.compile(r"\b(?:76ers|sixers|philadelphia(?:\s+76ers)?)\b", re.I), "76ers", ("76ers", "sixers", "philadelphia")),
+    (re.compile(r"\b(?:raptors|toronto(?:\s+raptors)?)\b", re.I), "Raptors", ("raptors", "toronto")),
+    (re.compile(r"\b(?:cavaliers|cavs|cleveland(?:\s+cavaliers)?)\b", re.I), "Cavaliers", ("cavaliers", "cavs", "cleveland")),
+    (re.compile(r"\b(?:pistons|detroit(?:\s+pistons)?)\b", re.I), "Pistons", ("pistons", "detroit")),
+    (re.compile(r"\b(?:pacers|indiana(?:\s+pacers)?)\b", re.I), "Pacers", ("pacers", "indiana")),
+    (re.compile(r"\b(?:hawks|atlanta(?:\s+hawks)?)\b", re.I), "Hawks", ("hawks", "atlanta")),
+    (re.compile(r"\b(?:hornets|charlotte(?:\s+hornets)?)\b", re.I), "Hornets", ("hornets", "charlotte")),
+    (re.compile(r"\b(?:magic|orlando(?:\s+magic)?)\b", re.I), "Magic", ("magic", "orlando")),
+    (re.compile(r"\b(?:wizards|washington(?:\s+wizards)?)\b", re.I), "Wizards", ("wizards", "washington")),
     # Formula 1 (driver bukan tim, tapi berguna untuk matching)
     (re.compile(r"\bverstappen\b", re.I), "Max Verstappen", ("verstappen",)),
     (re.compile(r"\blewis\s+hamilton\b", re.I), "Lewis Hamilton", ("hamilton",)),
@@ -239,7 +351,14 @@ def _normalize_sports_query(query: str) -> str:
     out = re.sub(r"\bman\s+united\b", "Manchester United", out, flags=re.I)
     out = re.sub(r"\bman\s+city\b", "Manchester City", out, flags=re.I)
     out = re.sub(r"\bbarca\b", "Barcelona", out, flags=re.I)
-    out = re.sub(r"\b(?:spurs)\b", "Tottenham", out, flags=re.I)
+    
+    # Hanya ubah 'spurs' menjadi 'Tottenham' jika BUKAN konteks NBA / basket / San Antonio / Portland
+    is_nba_context = bool(re.search(r"\b(?:nba|basket|portland|blazers|trail\s+blazers|san\s+antonio|lakers|celtics|warriors)\b", query, re.I))
+    if not is_nba_context:
+        out = re.sub(r"\b(?:spurs)\b", "Tottenham", out, flags=re.I)
+    else:
+        out = re.sub(r"\b(?:spurs)\b", "San Antonio Spurs", out, flags=re.I)
+
     out = re.sub(r"\b(?:bvb|dortmund)\b", "Borussia Dortmund", out, flags=re.I)
     out = re.sub(r"\b(?:psg)\b", "Paris Saint-Germain", out, flags=re.I)
     out = re.sub(r"\b(?:lakers)\b", "Los Angeles Lakers", out, flags=re.I)
@@ -289,13 +408,10 @@ def _extract_sports_dates_ymd(query: str, today: Optional[dt.date] = None) -> Li
             except ValueError:
                 pass
 
-    # 3) Kemarin / tadi malam / hari ini, atau 6 hari terakhir bila tanggal tidak disebutkan
-    if "kemarin" in low or "tadi malam" in low or "semalam" in low:
-        return [
-            (base_today - dt.timedelta(days=1)).strftime("%Y%m%d"),
-            base_today.strftime("%Y%m%d"),
-            (base_today - dt.timedelta(days=2)).strftime("%Y%m%d"),
-        ]
+    # 3) Kemarin / tadi malam / hari ini, atau beberapa hari terakhir
+    # Pertandingan olahraga malam di AS sering berjarak 3-4 hari dari perspektif percakapan pengguna di Indonesia (WIB)
+    if "kemarin" in low or "tadi malam" in low or "semalam" in low or "terakhir" in low:
+        return [(base_today - dt.timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 6)]
     return [(base_today - dt.timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 7)]
 
 
@@ -318,8 +434,8 @@ async def _fetch_espn_scoreboard(client: httpx.AsyncClient, query: str) -> List[
     # Deteksi sport berdasarkan kata kunci dalam query
     # ESPN scoreboard path: sport/league
     _SPORT_ROUTES: List[Tuple[re.Pattern, str]] = [
-        # Basket NBA
-        (re.compile(r"\b(?:nba|lakers|celtics|warriors|bulls|heat|suns|nuggets|bucks|knicks|nets)\b", re.I), "basketball/nba"),
+        # Basket NBA (Lengkap tim NBA)
+        (re.compile(r"\b(?:nba|basket|lakers|celtics|warriors|bulls|heat|suns|nuggets|bucks|knicks|nets|spurs|blazers|trail\s*blazers|clippers|mavericks|mavs|rockets|grizzlies|pelicans|timberwolves|wolves|thunder|okc|jazz|kings|76ers|sixers|raptors|cavaliers|cavs|pistons|pacers|hawks|hornets|magic|wizards)\b", re.I), "basketball/nba"),
         # Formula 1
         (re.compile(r"\b(?:formula\s*1|f1|grand\s+prix|gp\s+\w+|verstappen|leclerc|hamilton|norris|sainz|alonso)\b", re.I), "racing/f1"),
         # MMA / UFC
@@ -460,7 +576,7 @@ async def search_live_web(raw_message: str, timeout_s: float = 2.8) -> Optional[
         async with httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=1.2), headers=headers, follow_redirects=True) as client:
             if is_sports:
                 clean_sports = _normalize_sports_query(query)
-                # Hapus tanggal mentah di kueri berita agar artikel pasca-laga (H+1) tetap ditemukan!
+                # Hapus kata keterangan waktu relatif di kueri berita agar artikel pasca-laga tetap ditemukan
                 rss_sports = re.sub(
                     r"\b(?:\d{1,2}\s+(?:jan|januari|feb|februari|mar|maret|apr|april|mei|jun|juni|jul|juli|agu|agustus|sep|september|okt|oktober|nov|november|des|desember)(?:\s+20\d{2})?|kemarin|tadi\s+malam|semalam|skor|hasil|pertandingan)\b",
                     " ",
@@ -470,16 +586,19 @@ async def search_live_web(raw_message: str, timeout_s: float = 2.8) -> Optional[
                 rss_sports = re.sub(r"\s+", " ", rss_sports).strip() or clean_sports
                 tasks = [
                     _fetch_espn_scoreboard(client, query),
+                    _fetch_yahoo_snippets(client, clean_sports),
                     _fetch_google_news_rss(client, f"hasil {rss_sports}", hl="id", gl="ID"),
                     _fetch_google_news_rss(client, f"{rss_sports} score result", hl="en", gl="US"),
-                    # Wikipedia untuk profil atlet / fakta turnamen
-                    _fetch_wikipedia_summary(client, rss_sports),
+                    _fetch_wikipedia_summary(client, clean_sports),
+                    _fetch_duckduckgo_snippets(client, clean_sports),
                 ]
             else:
                 tasks = [
                     _fetch_google_news_rss(client, query, hl="id", gl="ID"),
-                    _fetch_bing_rss(client, query),
+                    _fetch_yahoo_snippets(client, query),
                     _fetch_wikipedia_summary(client, query),
+                    _fetch_duckduckgo_snippets(client, query),
+                    _fetch_bing_rss(client, query),
                 ]
 
             results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -522,7 +641,17 @@ def _strip_accents(text: str) -> str:
 
 def _clean_music_query(query: str) -> str:
     normalized = _strip_accents(query or "")
-    clean_q = re.sub(r"\b(?:by|oleh|dari|lagu|song|musik|music|spotify)\b", " ", normalized, flags=re.IGNORECASE)
+    # Tangani pemetaan lagu populer dengan translasi judul resmi global (misal: "Haru Yorushika" judul resminya "Sunny" di Spotify/Deezer/Apple Music)
+    if re.search(r"\bharu\s+yorushika\b|\byorushika\s+haru\b", normalized, re.IGNORECASE):
+        return "Sunny Yorushika"
+    # Tangani format "Penyanyi yang judul lagunya Judul" atau "Judul yang dibawakan Artis"
+    clean_q = re.sub(r"\b(?:yang\s+judul\s+lagunya|yang\s+berjudul|judulnya|lagunya|yang\s+dibawakan|yang\s+dinyanyikan)\b", " ", normalized, flags=re.IGNORECASE)
+    # Hapus tanda tanya / tanda baca lain di akhir
+    clean_q = re.sub(r"[\?\!\.\,]", " ", clean_q)
+    # Hapus kata umum yang tidak relevan ke judul/artis (termasuk artefak Whisper STT Indonesia: "saya", "aku", "ku")
+    clean_q = re.sub(r"\b(?:by|oleh|dari|lagu|song|musik|music|spotify|saya|aku|ku|tolong|coba|gak|nggak|bisa)\b", " ", clean_q, flags=re.IGNORECASE)
+    # Hapus juga jika "saya" muncul di awal (Whisper sering tambahkan ini di awal kalimat)
+    clean_q = re.sub(r"^\s*(?:saya|aku|ku)\s+", "", clean_q, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", clean_q).strip()
 
 
@@ -708,9 +837,51 @@ async def search_music_track(query: str, timeout_s: float = 4.2) -> Dict[str, An
         best["tracks"] = tracks
         return best
 
+    # ── Fallback Cerdas: Jika pencarian gabungan (misal judul + salah sebut nama artis) nihil,
+    # coba cari lagi hanya dengan kata-kata utama / judul saja lewat Deezer & iTunes
+    words = clean_q.split()
+    if len(words) >= 2:
+        for trim_len in range(len(words) - 1, 0, -1):
+            sub_q = " ".join(words[:trim_len]).strip()
+            if len(sub_q) >= 3:
+                try:
+                    async with httpx.AsyncClient(timeout=httpx.Timeout(2.0, connect=1.0), headers=headers, follow_redirects=True) as sub_client:
+                        # Prioritaskan Deezer untuk katalog lokal / Indo / pop
+                        sub_dz = await sub_client.get(f"https://api.deezer.com/search?q={urllib.parse.quote(sub_q)}&limit=5")
+                        if sub_dz.status_code == 200:
+                            for it in (sub_dz.json().get("data") or []):
+                                t = (it.get("title") or "").strip()
+                                a = ((it.get("artist") or {}).get("name") or "").strip()
+                                if t and a:
+                                    alb = it.get("album") or {}
+                                    dur_s = int(it.get("duration") or 210)
+                                    tr = _make_track_dict(
+                                        t, a, alb.get("title") or "",
+                                        alb.get("cover_medium") or alb.get("cover") or "",
+                                        it.get("preview") or "", dur_s
+                                    )
+                                    tr["found"] = True
+                                    tr["tracks"] = [tr]
+                                    return tr
+
+                        sub_it = await sub_client.get(f"https://itunes.apple.com/search?term={urllib.parse.quote(sub_q)}&media=music&entity=song&limit=5")
+                        if sub_it.status_code == 200:
+                            for it in (sub_it.json().get("results") or []):
+                                t = (it.get("trackName") or "").strip()
+                                a = (it.get("artistName") or "").strip()
+                                if t and a:
+                                    art = (it.get("artworkUrl100") or "").replace("100x100bb", "300x300bb")
+                                    dur_s = int((it.get("trackTimeMillis") or 210000) / 1000)
+                                    tr = _make_track_dict(t, a, it.get("collectionName") or "", art, it.get("previewUrl") or "", dur_s)
+                                    tr["found"] = True
+                                    tr["tracks"] = [tr]
+                                    return tr
+                except Exception:
+                    pass
+
     fallback_track = {
         "title": clean_q.title(),
-        "artist": "Music Stream",
+        "artist": "",   # kosong = tidak diketahui; Flutter akan tampilkan tanpa label artis
         "album": "",
         "cover_url": "",
         "preview_url": "",

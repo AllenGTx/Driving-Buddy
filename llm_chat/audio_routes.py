@@ -19,12 +19,14 @@ log = logging.getLogger("driving_buddy.llm")
 # Prompt terlalu panjang akan terpotong dan merusak pengenalan kata Bahasa Inggris/Indonesia!
 STT_VOCAB_PROMPT = (
     "Yo Rina, Yo Furina, Yo Jane, Yo John, halo Rina, hai John. "
-    "Berapa 5 kali 5, 10 tambah 5, 20 bagi 4. "
-    "Skor Man United vs Liverpool, Real Madrid, Barcelona, Arsenal, Chelsea, NBA Lakers Celtics, "
-    "hasil MPL Mobile Legends RRQ ONIC, Formula 1 Verstappen, Olimpiade bulutangkis, fakta sejarah. "
-    "Tolong arahkan saya ke Indomaret, Alfamart, SPBU Pertamina, rest area terdekat. "
-    "Tolong setelkan lagu Still Into You Paramore, Ain't It Fun Paramore, Hard Times Paramore, "
-    "Last Night on Earth Green Day, Cancer My Chemical Romance, Mirrors Justin Timberlake di Spotify."
+    "Berapa 5 kali 5. Skor Man United, Real Madrid, NBA Lakers, Formula 1 Verstappen, rest area terdekat. "
+    "Setelkan lagu Komang Raim Laode, Satu Bulan Bernadya, Hindia, Tulus, Sheila on 7; "
+    "My Dearest Supercell, Ao no Waltz Eve, Manazashi wa Hikari, Kimi no Sei de Aishiteru CHiCO with HoneyWorks, "
+    "夜に駆ける YOASOBI, 青のすみか キタニタツヤ, 偶像 (Idol), 晴る (Haru), 炎 (Homura LiSA), Official髭男dism, "
+    "周杰伦 Jay Chou 晴天, 告白气球, 陈奕迅, 鄧紫棋 G.E.M. 光年之外, "
+    "NewJeans 뉴진스 Ditto, BTS 방탄소년단 Spring Day, BLACKPINK 블랙핑크, aespa 에스파 Supernova, IU 아이유, "
+    "Y Que Fue Don Miguelo, Despacito Luis Fonsi, Danza Kuduro, Gasolina, "
+    "Still Into You Paramore, Green Day di Spotify."
 )
 
 _STT_CORRECTIONS = (
@@ -48,16 +50,33 @@ _STT_CORRECTIONS = (
     # Musik & band populer yang sering salah eja fonetik
     (re.compile(r"\bbayi\s+para\s+baru\b", re.IGNORECASE), "by Paramore"),
     (re.compile(r"\b(?:para\s*mor[ae]?|parama|para\s+baru|para\s+more?|paramor)\b", re.IGNORECASE), "Paramore"),
-    # "Still Into You" — Whisper ID sering mengeja fonetik seperti "ncuyu" / "nyucu"
     (re.compile(r"\b(?:stil(?:l)?\s+in\s*to\s+you|n?cuyu|nyucu)\b", re.IGNORECASE), "Still Into You"),
     (re.compile(r"\bsaya\s*,?\s+it\s+ain'?t\s*,?\s*(?:eh\s*,?\s*)?into\s+you\b", re.IGNORECASE), "Still Into You"),
-    # "Ain't It Fun"
     (re.compile(r"\b(?:ain'?t\s+it\s+fun|en\s+it\s+fun|ain\s+it\s+fun)\b", re.IGNORECASE), "Ain't It Fun"),
-    # Hard Times
     (re.compile(r"\bhard\s*taim(?:s)?\b", re.IGNORECASE), "Hard Times"),
     (re.compile(r"\bhardtimes\b", re.IGNORECASE), "Hard Times"),
     (re.compile(r"\bgreen\s+dei\b", re.IGNORECASE), "Green Day"),
     (re.compile(r"\bspotif(?:ai|y)?\b", re.IGNORECASE), "Spotify"),
+    # Artis & judul lagu Indonesia / Jepang / Korea / Latin / Spanyol
+    (re.compile(r"\b(?:bibi|baby|bb)\s+no\s+money\b", re.IGNORECASE), "bbno$"),
+    (re.compile(r"\bkrisye\b|\bkrisya\b", re.IGNORECASE), "Chrisye"),
+    (re.compile(r"\braim\s+laut\b", re.IGNORECASE), "Raim Laode"),
+    (re.compile(r"\bbernadia\b", re.IGNORECASE), "Bernadya"),
+    (re.compile(r"\bmanasya\s+siwa\s+hikari\b", re.IGNORECASE), "Manazashi wa Hikari"),
+    (re.compile(r"\bmanasashi\s+wa\s+hikari\b", re.IGNORECASE), "Manazashi wa Hikari"),
+    (re.compile(r"\bi\s+don'?t\s+know\s+what'?s\s+by\s+eve\b", re.IGNORECASE), "Ao no Waltz by Eve"),
+    (re.compile(r"\bi\s+don'?t\s+know\s+words?\s+by\s+eve\b", re.IGNORECASE), "Ao no Waltz by Eve"),
+    (re.compile(r"\bao\s+no\s+walt[sz]?\b", re.IGNORECASE), "Ao no Waltz"),
+    (re.compile(r"\bsilhoutte\b", re.IGNORECASE), "Silhouette"),
+    (re.compile(r"\bkana\s*bo+n\b", re.IGNORECASE), "KANA-BOON"),
+    (re.compile(r"\byo\s*asobi\b", re.IGNORECASE), "Yoasobi"),
+    (re.compile(r"\bhige\s*dandism\b", re.IGNORECASE), "Official Hige Dandism"),
+    (re.compile(r"\btatsuya\s+kitan[iy]\b", re.IGNORECASE), "Tatsuya Kitani"),
+    (re.compile(r"\bzenryoku\s+(?:no\s+)?shou?nen\b", re.IGNORECASE), "Zenryoku Shounen"),
+    # Spanyol / Latin (Don Miguelo - Y Que Fue)
+    (re.compile(r"\b(?:ike|y|i)\s+(?:fwe|fue)\b", re.IGNORECASE), "Y Que Fue"),
+    (re.compile(r"\b(?:ton|don)\s+(?:my\s*kuelu|migrillo|migrilo|miguelo)\b", re.IGNORECASE), "Don Miguelo"),
+    (re.compile(r"\b(?:ikv|ike\s+fwe)\s+by\s+(?:don|ton)\s+migrillo\b", re.IGNORECASE), "Y Que Fue by Don Miguelo"),
 )
 
 _HALLUCINATION_PATTERNS = (

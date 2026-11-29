@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../../services/language_service.dart';
 import '../voice_buddy_controller.dart';
+import 'furina_avatar_orb.dart';
 import 'siri_orange_orb.dart';
 
 /// Overlay Studio Glass Orb Layar Penuh:
@@ -308,16 +309,29 @@ class _BuddyFloatingSheetState extends State<BuddyFloatingSheet>
                                           curve: _easeOutStrong,
                                           child: GestureDetector(
                                             onTap: controller.onOrbTapped,
-                                            child: SiriOrangeOrb(
-                                              phase: controller.phase,
-                                              energyListenable:
-                                                  controller.orbEnergyListenable,
-                                              frequencyListenable:
-                                                  controller.orbFrequencyListenable,
-                                              size: orbCanvasSize,
-                                              pressKick: _pressKickCounter,
-                                              pointerOffset: _pointerOffset,
-                                            ),
+                                            child: controller.activeNickname
+                                                    .toLowerCase()
+                                                    .contains('furina')
+                                                ? FurinaAvatarOrb(
+                                                    phase: controller.phase,
+                                                    energyListenable: controller
+                                                        .orbEnergyListenable,
+                                                    replyText:
+                                                        controller.replyText,
+                                                    size: orbCanvasSize,
+                                                  )
+                                                : SiriOrangeOrb(
+                                                    phase: controller.phase,
+                                                    energyListenable: controller
+                                                        .orbEnergyListenable,
+                                                    frequencyListenable: controller
+                                                        .orbFrequencyListenable,
+                                                    size: orbCanvasSize,
+                                                    pressKick:
+                                                        _pressKickCounter,
+                                                    pointerOffset:
+                                                        _pointerOffset,
+                                                  ),
                                           ),
                                         ),
                                       ),

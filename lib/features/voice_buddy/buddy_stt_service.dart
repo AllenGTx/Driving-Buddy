@@ -149,7 +149,7 @@ class BuddySttService {
   }
 
   Future<void> _runAcousticWakeLoop() async {
-    double rollingAmbientDb = -44.0;
+    double rollingAmbientDb = -48.0;
     bool calibratedOnce = false;
 
     try {
@@ -177,21 +177,26 @@ class BuddySttService {
             await Future<void>.delayed(const Duration(milliseconds: 400));
             continue;
           }
-          // Jika musik aktif dan server sempat timeout, beri jeda singkat lalu lanjut pakai recorder akustik (non-intrusif)
+          // Musik aktif + server sempat timeout → reset flag offline dan lanjut pakai
+          // acoustic recorder (non-intrusif, tidak merebut AudioFocus) seperti biasa.
+          // Tidak perlu skip loop sepenuhnya! Server mungkin sudah recover.
           _serverSttDownUntil = null;
-          await Future<void>.delayed(const Duration(seconds: 2));
-          continue;
+          // JANGAN continue di sini — biarkan loop lanjut ke acoustic recording di bawah
         }
 
         final segPath =
             '${tempDir.path}/buddy_wake_seg_${DateTime.now().millisecondsSinceEpoch}.wav';
         bool heardBurst = false;
+        // Rolling buffer audio lebih responsif:
+        // Window maksimal 3.6 detik (dari 6.2s) agar tidak ada delay tunggu lama
+        // Jeda hening setelah sapaan pendek: 4-5 ticks (~240-300ms) agar asisten menyahut instan!
         int speechTicks = 0;
         int quietAfterSpeechTicks = 0;
         int windowTicks = 0;
-        double burstPeakDb = -42.0;
+        int warmupTicks = 0;
+        double burstPeakDb = -45.0;
 
-        final int pollMs = _ecoMode ? 90 : 60;
+        final int pollMs = _ecoMode ? 80 : 50;
         final windowDone = Completer<void>();
         _wakeWindowCompleter = windowDone;
         StreamSubscription<Amplitude>? sub;
@@ -206,7 +211,9 @@ class BuddySttService {
               echoCancel: true,
               noiseSuppress: false,
               androidConfig: AndroidRecordConfig(
-                audioSource: AndroidAudioSource.mic,
+                // voiceRecognition menerapkan Acoustic Echo Cancellation (AEC) dan gain suara manusia
+                // yang sangat peka hingga jarak 70-100cm bahkan saat musik sedang berputar.
+                audioSource: AndroidAudioSource.voiceRecognition,
                 manageBluetooth: false,
               ),
             ),
@@ -225,20 +232,36 @@ class BuddySttService {
                 ? amp.current.clamp(-60.0, 0.0)
                 : -60.0;
 
-            // Kalibrasi baseline SEKALI di awal tanpa meracuni lantai bising tiap jendela berulang!
-            // Jika suara keras muncul tepat saat awal loop, cap pada -42 dB agar tetap peka.
-            if (!calibratedOnce) {
-              rollingAmbientDb = curDb.clamp(-58.0, -42.0);
-              calibratedOnce = true;
-            } else if (!heardBurst && curDb < rollingAmbientDb + 3.0) {
-              rollingAmbientDb =
-                  (rollingAmbientDb * 0.90 + curDb * 0.10).clamp(-58.0, -36.0);
+            // Warmup kalibrasi awal (4 ticks ~200ms) pada tiap segmen baru:
+            // Pastikan rollingAmbientDb menyerap lantai suara musik latar saat ini terlebih dahulu,
+            // sehingga dentuman instrumen musik yang sedang berputar tidak langsung memicu VAD palsu!
+            if (warmupTicks < 4) {
+              warmupTicks++;
+              if (!calibratedOnce) {
+                rollingAmbientDb = curDb.clamp(-58.0, -28.0);
+                calibratedOnce = true;
+              } else {
+                rollingAmbientDb = (rollingAmbientDb * 0.60 + curDb * 0.40).clamp(-58.0, -28.0);
+              }
+              return;
             }
 
-            // onsetDb: lebih rendah = lebih sensitif dari jarak jauh (30-70cm), baik saat hening maupun ada musik
-            final onsetDb = math.max(-54.0, rollingAmbientDb + 0.8);
+            // Adaptive ambient floor: terus update secara smooth saat belum ada ucapan user
+            if (!heardBurst) {
+              rollingAmbientDb =
+                  (rollingAmbientDb * 0.90 + curDb * 0.10).clamp(-58.0, -28.0);
+            }
+
+            // Saat musik aktif (lantai bising naik, misal > -48 dB), suara vokal user harus setidaknya
+            // +3.0 dB di atas musik agar dentuman beat/instrumen musik tidak memicu VAD palsu.
+            // Saat hening total, sensitivitas tetap tinggi di -55 dB.
+            final onsetDelta = (rollingAmbientDb > -48.0) ? 3.0 : 0.8;
+            final onsetDb = math.max(-55.0, rollingAmbientDb + onsetDelta);
+
+            // endDb: Saat musik latar aktif, ambang hening dinaikkan di atas lantai musik
+            // agar jeda sapaan user bisa dideteksi meski musik latar masih berbunyi.
             final endDb = heardBurst
-                ? math.max(rollingAmbientDb + 0.2, burstPeakDb - 18.0)
+                ? math.max(rollingAmbientDb + 1.2, burstPeakDb - 14.0)
                 : onsetDb;
 
             if (curDb >= endDb) {
@@ -248,25 +271,29 @@ class BuddySttService {
               if (speechTicks >= 1) {
                 heardBurst = true;
               }
-              if (heardBurst && speechTicks >= 58 && !windowDone.isCompleted) {
+              // Untuk wake word, potong setelah ~1.2s (24 ticks) agar lirik musik setelahnya tidak ikut terekam
+              if (heardBurst && speechTicks >= 24 && !windowDone.isCompleted) {
                 windowDone.complete();
               }
             } else if (heardBurst) {
               quietAfterSpeechTicks++;
-              // Jeda ~840ms (14 tick x 60ms) agar sapaan 2 kata ("Hey Jane", "Yo Furina") tidak terpotong di tengah!
-              if (quietAfterSpeechTicks >= 14 && !windowDone.isCompleted) {
+              // Sapaan pendek ("Jane", "Rina", "Halo Furina" durasi ~0.3s - 1.2s):
+              // cukup hening 4-5 tick (~240ms) langsung kirim!
+              final int requiredQuietTicks = (speechTicks <= 24) ? 5 : 9;
+              if (quietAfterSpeechTicks >= requiredQuietTicks && !windowDone.isCompleted) {
                 windowDone.complete();
               }
             } else {
               speechTicks = 0;
-              if (windowTicks >= 95 && !windowDone.isCompleted) {
+              // Jika ruangan hening selama 65 ticks (~3.2 detik), selesaikan jendela untuk rotasi buffer
+              if (windowTicks >= 65 && !windowDone.isCompleted) {
                 windowDone.complete();
               }
             }
           });
 
           await windowDone.future.timeout(
-            const Duration(milliseconds: 6200),
+            const Duration(milliseconds: 3600),
             onTimeout: () {},
           );
         } catch (_) {
@@ -295,9 +322,10 @@ class BuddySttService {
 
           if (!_watchActive || _appBackgrounded) break;
           final cleaned = (text ?? '').trim();
-          // Tolak transkripsi sangat pendek (1 huruf seperti "J") — noise musik atau batuk
           final cleanedAlpha = cleaned.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
-          if (cleaned.isNotEmpty && cleanedAlpha.length >= 2) {
+          // Izinkan jika minimal 2 karakter ATAU panggilan singkat "J"
+          final isSingleJ = cleanedAlpha.toLowerCase() == 'j';
+          if (cleaned.isNotEmpty && (cleanedAlpha.length >= 2 || isSingleJ)) {
             final isMatch = _wakeCandidateMatcher?.call(cleaned) ?? false;
             if (isMatch) {
               _watchActive = false;

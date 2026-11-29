@@ -112,7 +112,7 @@ class VoiceBuddyController extends ChangeNotifier {
   Timer? _watchdog;
   DateTime _lastTurnEnd = DateTime.fromMillisecondsSinceEpoch(0);
 
-  static const Duration _echoGuard = Duration(milliseconds: 650);
+  static const Duration _echoGuard = Duration(milliseconds: 1200);
   static const Duration _turnWatchdog = Duration(seconds: 90);
   static const Duration _initialWakeSilenceTimeout = Duration(milliseconds: 3200);
   static const Duration _followUpSilenceTimeout = Duration(milliseconds: 4200);
@@ -458,11 +458,12 @@ class VoiceBuddyController extends ChangeNotifier {
       notifyListeners();
       return;
     } else if (_busyTurn && _phase != SiriOrbPhase.dismissing) {
-      // PTT selalu bisa interrupt meskipun giliran sebelumnya belum selesai (misal saat token habis)
-      _turnId++;
-      _busyTurn = false;
+      // PTT interrupt saat AI sedang mikir/loading: batalkan giliran lama dengan aman.
+      // Gunakan SATU increment saja di sini; baris myTurn = ++_turnId di bawah TIDAK akan
+      // dieksekusi dua kali karena kita langsung jump ke sana.
       await _tts.stop();
-      // lanjut ke bawah untuk mulai giliran PTT baru
+      _busyTurn = false;
+      // lanjut ke bawah – biarkan ++_turnId tunggal di bawah membuat giliran PTT baru
     }
 
     final myTurn = ++_turnId;
@@ -491,6 +492,8 @@ class VoiceBuddyController extends ChangeNotifier {
     _busyTurn = false;
     _stt.finishActiveCaptureNow();
     await _tts.stop();
+    // Pastikan musik di-unmute saat orb tutup
+    unawaited(SpotifyIslandController.instance.setBuddySpeechDucking(false));
     if (_phase != SiriOrbPhase.hidden) {
       _setPhase(SiriOrbPhase.dismissing);
       await Future<void>.delayed(_dismissAnimDuration);
@@ -558,6 +561,19 @@ class VoiceBuddyController extends ChangeNotifier {
     _busyTurn = true;
     _drowsyReminderActive = false;
     _dismissTimer?.cancel();
+
+    // 1. MUTE SEKETIKA: Hentikan/mute suara musik langsung di milidetik pertama wake word valid!
+    // Tidak menunggu jeda apa pun agar intro lagu berikutnya / speaker HP langsung sunyi.
+    final spotifyCtrl = SpotifyIslandController.instance;
+    if (spotifyCtrl.isVisible && spotifyCtrl.isPlaying) {
+      unawaited(spotifyCtrl.setBuddySpeechDucking(true, fullMute: true));
+    }
+
+    // 2. MUNCULKAN ORB SEKETIKA: Tampilkan animasi orb Siri/Jane seketika di layar!
+    _transcriptText = transcript;
+    _replyText = '';
+    _setPhase(SiriOrbPhase.summon);
+
     await _stt.pauseWakeWordWatch();
 
     final remAlpha = match.remainingCommand.replaceAll(RegExp(r'[^a-zA-Z0-9\s]'), ' ').trim();
@@ -570,9 +586,8 @@ class VoiceBuddyController extends ChangeNotifier {
 
     if (match.kind == WakeMatchKind.wakeOnly || isFillerRemainder) {
       final chosenAck = _tts.pickWakeAckText(voiceProfile);
-      _transcriptText = transcript;
       _replyText = chosenAck;
-      _setPhase(SiriOrbPhase.summon);
+      notifyListeners();
       if (myTurn != _turnId) return;
       if (!_enabled || !_isAllowedInCurrentScreen || _emergencyMuted) {
         _busyTurn = false;
@@ -600,7 +615,7 @@ class VoiceBuddyController extends ChangeNotifier {
 
     _transcriptText = match.remainingCommand;
     _replyText = '';
-    _setPhase(SiriOrbPhase.summon);
+    notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (myTurn != _turnId) return;
     await _processCommandWithLlm(match.remainingCommand, turnId: myTurn);
@@ -694,15 +709,24 @@ class VoiceBuddyController extends ChangeNotifier {
         ? stripped.remainingCommand
         : query.trim();
 
-    // Tolak gumaman/noise pendek ("uhh", "um", "J, yo J, yo J.") agar tidak langsung masuk ke "Thinking of an answer..."
+    // Tolak gumaman/noise pendek ("uhh", "um", "J, yo J, yo J.", "Oh Rina, Yo Rina.") agar tidak langsung masuk ke "Thinking of an answer..."
     final alphaNumOnly = effectiveQuery.replaceAll(RegExp(r'[^a-zA-Z0-9\s]'), ' ').trim();
+    final aliases = WakeWordMatcher.aliasesFor(voiceProfile, activeNickname);
+    final queryWords = alphaNumOnly.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    
+    // Cek apakah seluruh kata hanya berupa nama buddy atau greeting/filler umum
+    final isOnlyNameOrGreeting = queryWords.isNotEmpty && queryWords.every((w) =>
+        aliases.contains(w) ||
+        const {'oh', 'yo', 'hai', 'halo', 'oi', 'oy', 'ei', 'ey', 'hei', 'hey', 'ah', 'so', 'well', 'uh', 'um', 'hm', 'j', 'rina', 'furina', 'john', 'jane'}.contains(w));
+
     final isPureFillerOrNoise = alphaNumOnly.replaceAll(' ', '').length <= 2 ||
+        isOnlyNameOrGreeting ||
         RegExp(
-          r'^(?:uh+|um+|hm+|er+m*|ah+|eh+|oh+|huh+|yo|hey|hei|hi|j)(?:\s+(?:uh+|um+|hm+|er+m*|ah+|eh+|oh+|huh+|yo|hey|hei|hi|j))*$',
+          r'^(?:uh+|um+|hm+|er+m*|ah+|eh+|oh+|huh+|yo|hey|hei|hi|j|rina|jane|john)(?:\s+(?:uh+|um+|hm+|er+m*|ah+|eh+|oh+|huh+|yo|hey|hei|hi|j|rina|jane|john))*$',
           caseSensitive: false,
         ).hasMatch(alphaNumOnly);
     if (isPureFillerOrNoise) {
-      if (RegExp(r'\b(?:yo|hey|hei)\s+j\b', caseSensitive: false).hasMatch(alphaNumOnly)) {
+      if (isOnlyNameOrGreeting || RegExp(r'\b(?:yo|hey|hei|oh|oi)\s+(?:j|rina|furina|john|jane)\b', caseSensitive: false).hasMatch(alphaNumOnly)) {
         await _listenAndAnswerAfterWake(
           isFollowUp: isFollowUp,
           followUpDepth: followUpDepth,
@@ -1066,9 +1090,12 @@ class VoiceBuddyController extends ChangeNotifier {
 
     final playMatch = switchSpecificMatch ??
         RegExp(
-          r'(?:tolong\s+|coba\s+)?(?:setelkan|setelin|setel|putarkan|putarin|putar|play|nyalakan|nyalain|mainkan)\s+(?:lagu\s+|musik\s+)?(.+?)(?:\s+dong|\s+ya)?$',
+          r'(?:tolong\s+|coba\s+|bisa\s+(?:gak|nggak|ngga)\s+(?:kamu\s+)?)?(?:setelkan|setelin|setel|stelkan|stelin|stel|putarkan|putarin|putar|play|nyalakan|nyalain|mainkan|dengerin|dengarkan|listen\s+to|carikan\s+lagu|cari(?:\s+lagu)?)\s+(?:lagu\s+|musik\s+|lagu\s+yang\s+berjudul\s+|yang\s+berjudul\s+)?(.+?)(?:\s+dong|\s+ya)?[\?\!\.]*$',
           caseSensitive: false,
-        ).firstMatch(trimmedMsg);
+        ).firstMatch(trimmedMsg) ??
+        (trimmedMsg.length < 80
+            ? RegExp(r'^([a-zA-Z0-9\s\.&]+?\s+-\s+.+?)$').firstMatch(trimmedMsg)
+            : null);
 
     // Cek apakah user secara eksplisit meminta "via spotify" / "lewat spotify" / "pake spotify"
     final bool requestedViaSpotify =
@@ -1112,16 +1139,62 @@ class VoiceBuddyController extends ChangeNotifier {
 
     final rawSongQuery = (playMatch?.group(1) ?? '')
         .replaceAll(RegExp(r'\bvia\s+spotify\b|\blewat\s+spotify\b|\bpake\s+spotify\b|\bpakai\s+spotify\b|\bspotify\b', caseSensitive: false), '')
+        // Hapus filler "yang judul lagunya" / "yang berjudul" bila user menyebut nama artis di depan
+        .replaceAll(RegExp(r'\b(?:yang\s+judul\s+lagunya|yang\s+berjudul|judulnya|lagunya)\b', caseSensitive: false), ' ')
+        // Hapus artefak Whisper: Whisper sering menambahkan "Saya"/"Aku"/"Ku" di awal transkripsi Indonesia
+        .replaceAll(RegExp(r'^(?:saya|aku|ku|tolong|coba)\s+', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[\?\!\.]'), '')
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
     if (rawSongQuery.isEmpty) return false;
+
+    // ── Klarifikasi jika permintaan lagu ambigu (misal: "Chrisye" bisa artis Chrisye atau lagu C.H.R.I.S.Y.E Diskoria)
+    final lowQuery = rawSongQuery.toLowerCase();
+    if (lowQuery == 'chrisye' || lowQuery == 'krisye') {
+      final askMsg = isEn
+          ? 'Do you mean the song C.H.R.I.S.Y.E by Diskoria, or songs by the singer Chrisye?'
+          : 'Chrisye yang kamu maksud itu lagu C.H.R.I.S.Y.E dari Diskoria, atau lagu-lagu dari penyanyi Chrisye?';
+      _replyText = askMsg;
+      notifyListeners();
+      await _tts.speakReply(
+        profile: profile,
+        text: askMsg,
+        onPlaybackStart: () {
+          if (turnId != _turnId) return;
+          _replyText = askMsg;
+          _setPhase(SiriOrbPhase.speaking);
+        },
+      );
+      if (turnId != _turnId) return true;
+      await _listenAndAnswerAfterWake(isFollowUp: true, turnId: turnId);
+      return true;
+    }
 
     // ── Tampilkan state khusus "Sedang mencari lagu..." selama mencari metadata
     _replyText = '';
     _setPhase(SiriOrbPhase.searchingMusic);
 
     // ── Ambil metadata lagu (judul, artis, preview, & antrean rekomendasi) dari backend /music/search
-    final track = await spotifyCtrl.fetchTrackMetadata(rawSongQuery);
+    // Coba query lengkap dulu, lalu fallback ke query yang dibersihkan dari filler kata
+    SpotifyTrackInfo track = await spotifyCtrl.fetchTrackMetadata(rawSongQuery);
     if (turnId != _turnId) return true;
+
+    // Jika hasil pertama tidak valid (previewUrl kosong = not found), coba strip kata-kata pengisi
+    // agar "stop crying your heart out" (tanpa "oasis") bisa tetap ketemu
+    if (track.previewUrl.isEmpty && track.streamPath.contains(Uri.encodeQueryComponent(rawSongQuery))) {
+      // Coba bersihkan query: hapus kata sifat/penghubung yang mungkin bukan bagian judul
+      final cleanedQuery = rawSongQuery
+          .replaceAll(RegExp(r'\b(?:yang|dari|oleh|by|versi|cover|acoustic|live|original|remix|feat\.?|ft\.?)\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\s{2,}'), ' ')
+          .trim();
+      if (cleanedQuery.isNotEmpty && cleanedQuery != rawSongQuery) {
+        final retryTrack = await spotifyCtrl.fetchTrackMetadata(cleanedQuery);
+        if (turnId != _turnId) return true;
+        if (retryTrack.previewUrl.isNotEmpty || !retryTrack.streamPath.contains(Uri.encodeQueryComponent(cleanedQuery))) {
+          track = retryTrack;
+        }
+      }
+    }
 
     // ── CASE 2: User meminta eksplisit "via spotify" → pakai Spotify native (perlu Premium untuk on-demand)
     if (requestedViaSpotify) {
@@ -1207,9 +1280,12 @@ class VoiceBuddyController extends ChangeNotifier {
 
     // ── 1. Ucapkan konfirmasi AI TERLEBIH DAHULU sampai selesai.
     // Teks konfirmasi baru muncul saat suara mulai berbunyi (bukan saat masih searching).
+    // Jangan sebut artis jika placeholder (Music Stream / Spotify = tidak diketahui)
+    final _knownPlaceholderArtist = {'Music Stream', 'Spotify', 'spotify', 'music stream'};
+    final _hasRealArtist = track.artist.isNotEmpty && !_knownPlaceholderArtist.contains(track.artist.trim());
     final confirmMsg = isEn
-        ? 'Okay, playing ${track.title} by ${track.artist} now!'
-        : 'Oke, aku puterin ${track.title} dari ${track.artist} sekarang ya!';
+        ? (_hasRealArtist ? 'Okay, playing ${track.title} by ${track.artist} now!' : 'Okay, playing ${track.title} now!')
+        : (_hasRealArtist ? 'Oke, aku puterin ${track.title} dari ${track.artist} sekarang ya!' : 'Oke, aku puterin ${track.title} sekarang ya!');
     await _tts.speakReply(
       profile: profile,
       text: confirmMsg,
@@ -1415,6 +1491,8 @@ class VoiceBuddyController extends ChangeNotifier {
   }) {
     _dismissTimer?.cancel();
     _dismissTimer = Timer(delay, () async {
+      // Unmute musik segera setelah AI selesai bicara
+      unawaited(SpotifyIslandController.instance.setBuddySpeechDucking(false));
       if (_phase != SiriOrbPhase.hidden) {
         _setPhase(SiriOrbPhase.dismissing);
         await Future<void>.delayed(_dismissAnimDuration);

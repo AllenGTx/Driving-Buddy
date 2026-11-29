@@ -20,12 +20,13 @@ class WakeMatchResult {
 }
 
 class WakeWordMatcher {
-  // Variasi sapaan lisan sehari-hari Bahasa Indonesia & Inggris (termasuk 'ei', 'ey', 'hei', 'ya', dll.)
+  // Variasi sapaan lisan sehari-hari Bahasa Indonesia & Inggris (termasuk 'oh', 'yo', 'ah', 'so', 'well', 'ei', 'ey', 'hei', 'ya', dll.)
   static const Set<String> _greetings = {
     'oi', 'oy', 'oiy', 'woi', 'woy', 'hoy',
     'ei', 'eii', 'ey', 'eyy', 'eh', 'ehh',
     'hei', 'heii', 'hey', 'heyy', 'hai', 'haii', 'hi', 'hii',
     'halo', 'hallo', 'haloo', 'alo', 'allo', 'helo', 'hello',
+    'oh', 'ohh', 'ooh', 'ah', 'ahh', 'so', 'well',
     'ya', 'yah', 'a', 'o', 'uh', 'um', 'emm', 'hmm', 'ok', 'oke', 'okay',
     'p', 'ping', 'tes', 'test', 'cek',
     'bro', 'sis', 'kak', 'kakak', 'mbak', 'mba', 'mas', 'bang', 'abng',
@@ -198,8 +199,9 @@ class WakeWordMatcher {
       case BuddyVoiceProfile.jane:
         base.addAll({
           'jane', 'jen', 'jeni', 'jein', 'jenny', 'jenn', 'jenna', 'zen', 'jain', 'jeyn', 'jeane',
-          'jan', 'jean', 'yen', 'yohane', 'yozen', 'jaen', 'jaine', 'jehn', 'jeny',
-          'heijane', 'heijen', 'haijane', 'haijen', 'oijane', 'oijen', 'eijane', 'eijen', 'halojane', 'halojen', 'yojane', 'yojein', 'yojen',
+          'jan', 'jean', 'yen', 'yohane', 'yozen', 'jaen', 'jaine', 'jehn', 'jeny', 'jinn', 'jin',
+          'dean', 'j', 'jay', 'jei',
+          'heijane', 'heijen', 'haijane', 'haijen', 'oijane', 'oijen', 'eijane', 'eijen', 'halojane', 'halojen', 'yojane', 'yojein', 'yojen', 'yoj', 'heij',
         });
         break;
     }
