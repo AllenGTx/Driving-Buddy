@@ -6,8 +6,22 @@ import 'package:flutter/material.dart';
 
 import '../voice_buddy_controller.dart';
 
-/// Avatar ekspresif khusus Furina dengan konsep PNGTuber (Audio-Reactive Dimming)
-/// dan ring oranye bercahaya yang mengikuti fase serta energi suara.
+// ─────────────────────────────────────────────────────────────────────────────
+// FurinaAvatarOrb — PNGTuber avatar ekspresif dengan animasi anime-style
+//
+// Update & Perbaikan:
+//  1. Angry: sequential loop (bukan RNG), bergantian dengan halus.
+//  2. Animasi loop halus & tenang: heartbeat diperhalus & diperlambat (1800ms, 1.0->1.015).
+//  3. Glow & redup-terang lembut (range 0.65->0.85, tidak kedip kencang).
+//  4. Dimming: HANYA saat TTS selesai / idle / listening tanpa energi suara.
+//  5. Bye Bye: tidak diredupin (tetap lit ceria).
+//  6. Listening: Menggunakan Furina_listening.png yang baru.
+//  7. Spherical water / ripple wave di belakang ring:
+//     - Efek riak air dinamis (CustomPainter).
+//     - Thinking & Searching: wave lebih rapat, frekuensi tinggi & amplitude lebih dinamis (efek radar pencari).
+//     - State lain: wave tenang, mengalir halus seperti air.
+// ─────────────────────────────────────────────────────────────────────────────
+
 class FurinaAvatarOrb extends StatefulWidget {
   const FurinaAvatarOrb({
     super.key,
@@ -27,41 +41,235 @@ class FurinaAvatarOrb extends StatefulWidget {
 }
 
 class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ringCtrl;
+    with TickerProviderStateMixin {
+  // ── Controllers ────────────────────────────────────────────────────────────
+  late final AnimationController _ringCtrl;      // ring rotation
+  late final AnimationController _waveCtrl;      // spherical water waves
+  late final AnimationController _heartCtrl;     // heartbeat pulse (gentle)
+  late final AnimationController _floatCtrl;     // float/bob + tilt
+  late final AnimationController _entranceCtrl;  // pop-out entrance
+  late final AnimationController _exitCtrl;      // pop-in exit
+
+  // ── Animations ─────────────────────────────────────────────────────────────
+  late Animation<double> _entranceScale;
+  late Animation<double> _entranceOpacity;
+  late Animation<double> _exitScale;
+  late Animation<double> _exitOpacity;
+  late Animation<double> _heartbeat;
+
+  // ── State ───────────────────────────────────────────────────────────────────
   Timer? _frameTimer;
   int _frameIndex = 0;
+  bool _isVisible = true;
+  SiriOrbPhase? _prevPhase;
 
   static const _base = 'assets/FurinaImg/';
+
+  // Emil Kowalski & Apple Design curves:
+  static const _easeOutStrong = Cubic(0.23, 1.0, 0.32, 1.0);
+  static const _easeInOut = Cubic(0.77, 0.0, 0.175, 1.0);
 
   @override
   void initState() {
     super.initState();
+
+    // ── Ring rotation controller
     _ringCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 6),
+      duration: _ringDuration(widget.phase),
     )..repeat();
+
+    // ── Spherical water wave controller (smooth loop)
+    _waveCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3000),
+    )..repeat();
+
+    // ── Heartbeat diperhalus (1800ms, scale 1.0 -> 1.015, napas tenang)
+    _heartCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+    _heartbeat = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.015)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 35,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.015, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInCubic)),
+        weight: 35,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.008)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 15,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.008, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInCubic)),
+        weight: 15,
+      ),
+    ]).animate(_heartCtrl);
+
+    // ── Float/bob: sine-wave lembut (3200ms)
+    _floatCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+    );
+
+    // ── Entrance: pop-out dari tengah (scale 0.75→1.0, opacity 0→1)
+    _entranceCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+    );
+    _entranceScale = Tween<double>(begin: 0.75, end: 1.0).animate(
+      CurvedAnimation(parent: _entranceCtrl, curve: _easeOutStrong),
+    );
+    _entranceOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _entranceCtrl, curve: Curves.easeOut),
+    );
+
+    // ── Exit: pop-in ke tengah (scale 1.0→0.75, opacity 1→0)
+    _exitCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    _exitScale = Tween<double>(begin: 1.0, end: 0.75).animate(
+      CurvedAnimation(parent: _exitCtrl, curve: _easeInOut),
+    );
+    _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(parent: _exitCtrl, curve: Curves.easeIn),
+    );
+
+    _prevPhase = widget.phase;
+    _applyPhase(widget.phase);
+    _entranceCtrl.forward();
     _startFrameCycle();
   }
 
   @override
-  void didUpdateWidget(covariant FurinaAvatarOrb oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.phase != widget.phase ||
-        oldWidget.replyText != widget.replyText) {
+  void didUpdateWidget(covariant FurinaAvatarOrb old) {
+    super.didUpdateWidget(old);
+
+    final phaseChanged = old.phase != widget.phase;
+    final textChanged = old.replyText != widget.replyText;
+
+    if (phaseChanged) {
+      _applyPhase(widget.phase);
+      _prevPhase = widget.phase;
+    }
+
+    if (phaseChanged || textChanged) {
       _frameIndex = 0;
       _startFrameCycle();
     }
+  }
+
+  // ── Phase logic ─────────────────────────────────────────────────────────────
+  void _applyPhase(SiriOrbPhase phase) {
+    final isLit = _isLitPhase(phase);
+    final isFloating = _isFloatPhase(phase);
+
+    // Ring speed
+    final newDur = _ringDuration(phase);
+    if (_ringCtrl.duration != newDur) {
+      _ringCtrl.duration = newDur;
+      _ringCtrl.repeat();
+    }
+
+    // Water wave speed
+    final waveDur = (phase == SiriOrbPhase.searchingMusic || phase == SiriOrbPhase.thinking)
+        ? const Duration(milliseconds: 1400)
+        : const Duration(milliseconds: 3200);
+    if (_waveCtrl.duration != waveDur) {
+      _waveCtrl.duration = waveDur;
+      _waveCtrl.repeat();
+    }
+
+    // Heartbeat — saat lit
+    if (isLit) {
+      if (!_heartCtrl.isAnimating) _heartCtrl.repeat();
+    } else {
+      _heartCtrl.stop();
+      _heartCtrl.reset();
+    }
+
+    // Float/bob — thinking, searching, idle/listening
+    if (isFloating) {
+      if (!_floatCtrl.isAnimating) _floatCtrl.repeat(reverse: true);
+    } else {
+      _floatCtrl.stop();
+      _floatCtrl.reset();
+    }
+
+    // Hide/show
+    if (phase == SiriOrbPhase.hidden) {
+      _playExit();
+    } else if (_prevPhase == SiriOrbPhase.hidden && phase != SiriOrbPhase.hidden) {
+      _playEntrance();
+    }
+  }
+
+  Future<void> _playExit() async {
+    _exitCtrl.reset();
+    await _exitCtrl.forward();
+    if (mounted) setState(() => _isVisible = false);
+  }
+
+  void _playEntrance() {
+    if (mounted) setState(() => _isVisible = true);
+    _entranceCtrl.reset();
+    _entranceCtrl.forward();
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────────
+  bool _isLitPhase(SiriOrbPhase p) =>
+      p == SiriOrbPhase.speaking ||
+      p == SiriOrbPhase.summon ||
+      p == SiriOrbPhase.thinking ||
+      p == SiriOrbPhase.searchingMusic ||
+      p == SiriOrbPhase.dismissing; // ByeBye tetap ceria/lit
+
+  bool _isFloatPhase(SiriOrbPhase p) =>
+      p == SiriOrbPhase.thinking ||
+      p == SiriOrbPhase.searchingMusic ||
+      p == SiriOrbPhase.idle ||
+      p == SiriOrbPhase.listening;
+
+  Duration _ringDuration(SiriOrbPhase p) {
+    if (p == SiriOrbPhase.searchingMusic || p == SiriOrbPhase.thinking) {
+      return const Duration(milliseconds: 1400); // radar searching wave
+    }
+    if (p == SiriOrbPhase.speaking) {
+      return const Duration(seconds: 7); // tenang saat berbicara
+    }
+    return const Duration(seconds: 4); // normal
+  }
+
+  // ── Frame cycling ───────────────────────────────────────────────────────────
+  // Semua emosi dan angry menggunakan sequential loop yang halus.
+  // Hanya state-based default speaking/summon/thinking yang gacha jika bervariasi.
+  bool _isSequentialState() {
+    // Angry sekarang sequential (user request)
+    return true;
   }
 
   void _startFrameCycle() {
     _frameTimer?.cancel();
     final frames = _resolveFrames();
     if (frames.length <= 1) return;
-    _frameTimer = Timer.periodic(const Duration(milliseconds: 420), (_) {
+    final sequential = _isSequentialState();
+    // 560ms per frame pergantian agar lebih smooth dan tidak kedip buru-buru
+    _frameTimer = Timer.periodic(const Duration(milliseconds: 560), (_) {
       if (!mounted) return;
       setState(() {
-        _frameIndex = (_frameIndex + 1) % frames.length;
+        if (sequential) {
+          _frameIndex = (_frameIndex + 1) % frames.length;
+        } else {
+          _frameIndex = math.Random().nextInt(frames.length);
+        }
       });
     });
   }
@@ -70,9 +278,15 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
   void dispose() {
     _frameTimer?.cancel();
     _ringCtrl.dispose();
+    _waveCtrl.dispose();
+    _heartCtrl.dispose();
+    _floatCtrl.dispose();
+    _entranceCtrl.dispose();
+    _exitCtrl.dispose();
     super.dispose();
   }
 
+  // ── Expression resolver ─────────────────────────────────────────────────────
   List<String> _resolveFrames() {
     final low = widget.replyText.toLowerCase();
 
@@ -91,9 +305,9 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
       case SiriOrbPhase.searchingMusic:
         return const ['${_base}Furina_searching.png'];
       case SiriOrbPhase.listening:
-        return const ['${_base}Furina_wake.png'];
+        // Gunakan Furina_listening.png sesuai permintaan user
+        return const ['${_base}Furina_listening.png'];
       case SiriOrbPhase.speaking:
-        // Deteksi emosi dari isi balasan LLM Furina
         if (low.contains('e-eh') ||
             low.contains('tersipu') ||
             low.contains('malu') ||
@@ -111,6 +325,7 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
             low.contains('marah') ||
             low.contains('kesal') ||
             low.contains('jangan bercanda')) {
+          // Angry sekarang berputar sequential
           return const [
             '${_base}Furina_angry.png',
             '${_base}Furina_angry2.png',
@@ -170,138 +385,272 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
     }
   }
 
+  // ── Build ───────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    if (!_isVisible && widget.phase == SiriOrbPhase.hidden) {
+      return SizedBox(width: widget.size, height: widget.size);
+    }
+
     final frames = _resolveFrames();
     final currentAsset = frames[_frameIndex % frames.length];
-    final avatarSize = widget.size * 0.88;
+    final avatarSize = widget.size * 0.86;
 
     return ValueListenableBuilder<double>(
       valueListenable: widget.energyListenable,
       builder: (context, energy, _) {
-        final clampedEnergy = energy.clamp(0.0, 1.0);
-        // Audio-Reactive Dimming (PNGTuber):
-        // Terang saat berbicara / berpikir / summon / mencari, meredup saat diam menunggu.
-        final bool isLit =
-            widget.phase == SiriOrbPhase.speaking ||
-            widget.phase == SiriOrbPhase.summon ||
-            widget.phase == SiriOrbPhase.thinking ||
-            widget.phase == SiriOrbPhase.searchingMusic ||
-            (widget.phase == SiriOrbPhase.listening && clampedEnergy > 0.14);
+        final e = energy.clamp(0.0, 1.0);
+        // Dimming hanya aktif saat tts selesai / idle / listening tanpa energi bicara
+        final isLit = _isLitPhase(widget.phase) ||
+            (widget.phase == SiriOrbPhase.listening && e > 0.12);
+        final isFloating = _isFloatPhase(widget.phase);
 
-        final double scale = isLit
-            ? (1.0 +
-                (widget.phase == SiriOrbPhase.speaking
-                    ? clampedEnergy * 0.055
-                    : 0.015))
-            : 0.96;
+        return AnimatedBuilder(
+          animation: Listenable.merge([
+            _entranceCtrl,
+            _exitCtrl,
+            _heartCtrl,
+            _floatCtrl,
+            _ringCtrl,
+            _waveCtrl,
+          ]),
+          builder: (context, _) {
+            // ── Entrance / exit scale + opacity
+            final double outerScale;
+            final double outerOpacity;
+            if (_exitCtrl.isAnimating || _exitCtrl.value == 1.0) {
+              outerScale = _exitScale.value;
+              outerOpacity = _exitOpacity.value;
+            } else if (_entranceCtrl.isAnimating || _entranceCtrl.value < 1.0) {
+              outerScale = _entranceScale.value;
+              outerOpacity = _entranceOpacity.value;
+            } else {
+              outerScale = 1.0;
+              outerOpacity = 1.0;
+            }
 
-        return SizedBox(
-          width: widget.size,
-          height: widget.size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Ambient glow di belakang avatar
-              AnimatedOpacity(
-                duration: const Duration(milliseconds: 240),
-                opacity: isLit ? (0.45 + clampedEnergy * 0.45) : 0.18,
-                child: Container(
-                  width: widget.size * 0.96,
-                  height: widget.size * 0.96,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFF7A18)
-                            .withValues(alpha: isLit ? 0.48 : 0.16),
-                        blurRadius: isLit ? 32 : 16,
-                        spreadRadius: isLit ? 4 : 0,
+            // ── Heartbeat lembut (1.0 -> 1.015)
+            final heartScale = isLit ? _heartbeat.value : 1.0;
+
+            // ── Float Y: sine-wave lembut (±4.5px)
+            final floatT = _floatCtrl.value;
+            final floatY = isFloating ? math.sin(floatT * math.pi) * -4.5 : 0.0;
+
+            // ── Tilt rotation lembut (±2.2° maks)
+            final maxTilt = (widget.phase == SiriOrbPhase.thinking || widget.phase == SiriOrbPhase.searchingMusic)
+                ? 0.040 // ~2.3°
+                : 0.022; // ~1.2°
+            final tiltAngle = isFloating ? math.sin(floatT * math.pi * 0.7) * maxTilt : 0.0;
+
+            // ── Glow opacity halus & stabil (tidak kedip kencang)
+            final glowOpacity = isLit
+                ? (widget.phase == SiriOrbPhase.speaking
+                    ? (0.50 + e * 0.25)
+                    : 0.55)
+                : 0.20;
+
+            // ── Dim amount: hanya 0.36 saat tts/diam (tidak terlalu gelap/kontras tajam)
+            final dimAmount = isLit ? 0.0 : 0.36;
+
+            // ── Audio-reactive scale saat speaking (sangat halus)
+            final speakScale = isLit && widget.phase == SiriOrbPhase.speaking
+                ? (1.0 + e * 0.035)
+                : 1.0;
+
+            final totalScale = outerScale * heartScale * speakScale;
+
+            return Opacity(
+              opacity: outerOpacity,
+              child: Transform.translate(
+                offset: Offset(0, floatY),
+                child: Transform.rotate(
+                  angle: tiltAngle,
+                  child: Transform.scale(
+                    scale: totalScale,
+                    child: SizedBox(
+                      width: widget.size,
+                      height: widget.size,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // ── Spherical Water / Radar Waves di belakang ring
+                          CustomPaint(
+                            size: Size(widget.size, widget.size),
+                            painter: _SphericalWaterWavesPainter(
+                              progress: _waveCtrl.value,
+                              isRadarMode: widget.phase == SiriOrbPhase.searchingMusic ||
+                                  widget.phase == SiriOrbPhase.thinking,
+                              isLit: isLit,
+                            ),
+                          ),
+
+                          // ── Ambient Glow
+                          Opacity(
+                            opacity: glowOpacity,
+                            child: Container(
+                              width: widget.size * 0.95,
+                              height: widget.size * 0.95,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFFF7A18)
+                                        .withValues(alpha: isLit ? 0.40 : 0.15),
+                                    blurRadius: isLit ? 28 : 14,
+                                    spreadRadius: isLit ? 3 : 0,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          // ── Ring Oranye Berputar
+                          Transform.rotate(
+                            angle: _ringCtrl.value * 2 * math.pi,
+                            child: Opacity(
+                              opacity: isLit ? 0.95 : 0.45,
+                              child: Container(
+                                width: avatarSize + 8,
+                                height: avatarSize + 8,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: (widget.phase == SiriOrbPhase.searchingMusic ||
+                                          widget.phase == SiriOrbPhase.thinking)
+                                      ? const SweepGradient(
+                                          colors: [
+                                            Color(0x00FF6A00),
+                                            Color(0x55FF9A3C),
+                                            Color(0xFFFFD180),
+                                            Color(0xFFFF6A00),
+                                          ],
+                                          stops: [0.0, 0.35, 0.75, 1.0],
+                                        )
+                                      : const SweepGradient(
+                                          colors: [
+                                            Color(0xFFFF6A00),
+                                            Color(0xFFFF9A3C),
+                                            Color(0xFFFFD180),
+                                            Color(0xFFFF6A00),
+                                          ],
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          // ── Avatar Furina (PNGTuber audio-reactive dim)
+                          Container(
+                            width: avatarSize,
+                            height: avatarSize,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF140F0A),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: ColorFiltered(
+                              colorFilter: ColorFilter.mode(
+                                Colors.black.withValues(alpha: dimAmount),
+                                BlendMode.darken,
+                              ),
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 260),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                  opacity: anim,
+                                  child: ScaleTransition(
+                                    scale: Tween<double>(begin: 0.96, end: 1.0)
+                                        .animate(anim),
+                                    child: child,
+                                  ),
+                                ),
+                                child: Image.asset(
+                                  currentAsset,
+                                  key: ValueKey<String>(currentAsset),
+                                  width: avatarSize,
+                                  height: avatarSize,
+                                  fit: BoxFit.cover,
+                                  alignment: const Alignment(0.0, -0.32),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-
-              // Ring Oranye Berputar (Anime Energy Ring)
-              AnimatedBuilder(
-                animation: _ringCtrl,
-                builder: (context, child) {
-                  return Transform.rotate(
-                    angle: _ringCtrl.value * 2 * math.pi,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 240),
-                      opacity: isLit ? 1.0 : 0.36,
-                      child: Container(
-                        width: avatarSize + 10,
-                        height: avatarSize + 10,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: SweepGradient(
-                            colors: [
-                              Color(0xFFFF6A00),
-                              Color(0xFFFF9A3C),
-                              Color(0xFFFFD180),
-                              Color(0xFFFF6A00),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              // Avatar Furina dengan Audio-Reactive Dimming & Transisi Anime
-              AnimatedScale(
-                scale: scale,
-                duration: const Duration(milliseconds: 120),
-                curve: Curves.easeOutCubic,
-                child: Container(
-                  width: avatarSize,
-                  height: avatarSize,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0xFF1A120C),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      isLit
-                          ? Colors.transparent
-                          : Colors.black.withValues(alpha: 0.42),
-                      BlendMode.darken,
-                    ),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, anim) {
-                        return FadeTransition(
-                          opacity: anim,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: 0.95, end: 1.0)
-                                .animate(anim),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: Image.asset(
-                        currentAsset,
-                        key: ValueKey<String>(currentAsset),
-                        width: avatarSize,
-                        height: avatarSize,
-                        fit: BoxFit.cover,
-                        alignment: const Alignment(0.0, -0.35),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CustomPainter untuk Spherical Water / Radar Ripple Waves di belakang ring
+// ─────────────────────────────────────────────────────────────────────────────
+class _SphericalWaterWavesPainter extends CustomPainter {
+  _SphericalWaterWavesPainter({
+    required this.progress,
+    required this.isRadarMode,
+    required this.isLit,
+  });
+
+  final double progress;
+  final bool isRadarMode;
+  final bool isLit;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseRadius = size.width * 0.44;
+
+    // Banyak wave: radar mode punya 4-5 riak frekuensi tinggi, normal mode 2-3 riak tenang
+    final waveCount = isRadarMode ? 4 : 2;
+
+    for (int i = 0; i < waveCount; i++) {
+      final waveOffset = (progress + (i / waveCount)) % 1.0;
+      final currentRadius = baseRadius + (waveOffset * (size.width * 0.16));
+      final opacity = ((1.0 - waveOffset) * (isLit ? (isRadarMode ? 0.65 : 0.35) : 0.15))
+          .clamp(0.0, 1.0);
+
+      final paint = Paint()
+        ..color = isRadarMode
+            ? const Color(0xFFFFB03A).withValues(alpha: opacity)
+            : const Color(0xFFFF8A1E).withValues(alpha: opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isRadarMode ? (1.8 - waveOffset * 0.8) : (1.4 - waveOffset * 0.6);
+
+      // Spherical wave dengan sedikit modulasi sinusoidal agar terlihat seperti riak air
+      final path = Path();
+      const points = 36;
+      for (int p = 0; p <= points; p++) {
+        final angle = (p / points) * 2 * math.pi;
+        final waveDistort = math.sin(angle * (isRadarMode ? 6 : 4) + (progress * 2 * math.pi)) *
+            (isRadarMode ? 2.5 : 1.2) *
+            (1.0 - waveOffset);
+        final r = currentRadius + waveDistort;
+        final x = center.dx + r * math.cos(angle);
+        final y = center.dy + r * math.sin(angle);
+        if (p == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SphericalWaterWavesPainter old) {
+    return old.progress != progress ||
+        old.isRadarMode != isRadarMode ||
+        old.isLit != isLit;
   }
 }
