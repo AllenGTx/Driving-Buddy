@@ -309,9 +309,10 @@ class _BuddyFloatingSheetState extends State<BuddyFloatingSheet>
                                           curve: _easeOutStrong,
                                           child: GestureDetector(
                                             onTap: controller.onOrbTapped,
-                                            child: controller.activeNickname
-                                                    .toLowerCase()
-                                                    .contains('furina')
+                                            child: BuddyVoiceConfig
+                                                        .instance
+                                                        .avatarMode ==
+                                                    'special'
                                                 ? FurinaAvatarOrb(
                                                     phase: controller.phase,
                                                     energyListenable: controller

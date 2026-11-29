@@ -159,6 +159,16 @@ class SpotifyIslandController extends ChangeNotifier {
     // Sinkronkan status putar, waktu jalan, dan durasi murni dari event AudioPlayer nyata!
     _audioPlayer.onPlayerStateChanged.listen((state) {
       final nowPlaying = state == PlayerState.playing;
+      if (nowPlaying && (!_isVisible || _isClosing)) {
+        // Guard keras: jika Dynamic Island sudah ditutup saat player baru selesai buffer, paksa stop!
+        unawaited(_audioPlayer.stop());
+        if (_isPlaying || _isBuffering) {
+          _isPlaying = false;
+          _isBuffering = false;
+          notifyListeners();
+        }
+        return;
+      }
       bool changed = false;
       if (_isPlaying != nowPlaying) {
         _isPlaying = nowPlaying;
@@ -905,7 +915,10 @@ class SpotifyIslandController extends ChangeNotifier {
       try {
         await _audioPlayer.setVolume(0.92);
         await _audioPlayer.play(UrlSource(resolvedUrl));
-        if (sessionToken != _playSessionToken) return;
+        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
+          await _audioPlayer.stop();
+          return;
+        }
         return;
       } catch (_) {
         if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
@@ -939,6 +952,9 @@ class SpotifyIslandController extends ChangeNotifier {
           }
           await _audioPlayer.setVolume(0.92);
           await _audioPlayer.play(DeviceFileSource(nextFile.path));
+          if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
+            await _audioPlayer.stop();
+          }
           return;
         }
       } catch (_) {
@@ -1067,12 +1083,16 @@ class SpotifyIslandController extends ChangeNotifier {
 
     // ── LANGKAH 3: Fallback ke preview 30 detik resmi jika semua upaya di atas gagal
     // Hal ini mencegah aplikasi stuck / muter-muter tanpa suara jika terjadi blokir total.
+    if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
     if (track.previewUrl.isNotEmpty) {
       try {
         _durationSec = 30.0;
         notifyListeners();
         await _audioPlayer.setVolume(0.92);
         await _audioPlayer.play(UrlSource(track.previewUrl));
+        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
+          await _audioPlayer.stop();
+        }
         return;
       } catch (_) {}
     }

@@ -641,9 +641,16 @@ def _strip_accents(text: str) -> str:
 
 def _clean_music_query(query: str) -> str:
     normalized = _strip_accents(query or "")
-    # Tangani pemetaan lagu populer dengan translasi judul resmi global (misal: "Haru Yorushika" judul resminya "Sunny" di Spotify/Deezer/Apple Music)
+    # Normalisasi ejaan artis/judul yang sering salah ketik atau salah transkrip STT
+    normalized = re.sub(r"\bsteve\s+lacey\b", "Steve Lacy", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bmanas+h?ashi\s+wa\s+hikari\b|\bmanasya\s+siwa\s+hikari\b|\bmanas+h?ashihw\w*\b", "Manazashi wa Hikari", normalized, flags=re.IGNORECASE)
+    # Tangani pemetaan lagu populer dengan translasi judul resmi global:
+    # - "Haru Yorushika" judul resminya "Sunny" di Spotify/Deezer/Apple Music
+    # - "Manazashi wa Hikari" judul resminya "Your Gaze, Crepuscular" oleh Tatsuya Kitani (mencegah nyasar ke cover Iago Augusto)
     if re.search(r"\bharu\s+yorushika\b|\byorushika\s+haru\b", normalized, re.IGNORECASE):
         return "Sunny Yorushika"
+    if re.search(r"\bmanazashi\s+wa\s+hikari\b", normalized, re.IGNORECASE):
+        return "Your Gaze, Crepuscular Tatsuya Kitani"
     # Tangani format "Penyanyi yang judul lagunya Judul" atau "Judul yang dibawakan Artis"
     clean_q = re.sub(r"\b(?:yang\s+judul\s+lagunya|yang\s+berjudul|judulnya|lagunya|yang\s+dibawakan|yang\s+dinyanyikan)\b", " ", normalized, flags=re.IGNORECASE)
     # Hapus tanda tanya / tanda baca lain di akhir

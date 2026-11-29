@@ -249,20 +249,26 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
   }
 
   // ── Frame cycling ───────────────────────────────────────────────────────────
-  // Semua emosi dan angry menggunakan sequential loop yang halus.
-  // Hanya state-based default speaking/summon/thinking yang gacha jika bervariasi.
-  bool _isSequentialState() {
-    // Angry sekarang sequential (user request)
-    return true;
+  // Hanya angry yang sequential loop; state multi-frame lainnya menggunakan RNG.
+  bool _isAngryReply() {
+    if (widget.phase != SiriOrbPhase.speaking) return false;
+    final low = widget.replyText.toLowerCase();
+    return low.contains('hmph') ||
+        low.contains('marah') ||
+        low.contains('kesal') ||
+        low.contains('jangan bercanda');
   }
+
+  bool _isSequentialState() => _isAngryReply();
 
   void _startFrameCycle() {
     _frameTimer?.cancel();
     final frames = _resolveFrames();
-    if (frames.length <= 1) return;
+    if (frames.isEmpty) return;
     final sequential = _isSequentialState();
-    // 560ms per frame pergantian agar lebih smooth dan tidak kedip buru-buru
-    _frameTimer = Timer.periodic(const Duration(milliseconds: 560), (_) {
+    _frameIndex = sequential ? 0 : math.Random().nextInt(frames.length);
+    if (frames.length <= 1) return;
+    _frameTimer = Timer.periodic(const Duration(milliseconds: 420), (_) {
       if (!mounted) return;
       setState(() {
         if (sequential) {
@@ -305,8 +311,8 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
       case SiriOrbPhase.searchingMusic:
         return const ['${_base}Furina_searching.png'];
       case SiriOrbPhase.listening:
-        // Gunakan Furina_listening.png sesuai permintaan user
-        return const ['${_base}Furina_listening.png'];
+        // Gunakan Furina_Listening.png (case-sensitive di Android)
+        return const ['${_base}Furina_Listening.png'];
       case SiriOrbPhase.speaking:
         if (low.contains('e-eh') ||
             low.contains('tersipu') ||
@@ -381,7 +387,10 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
         return const ['${_base}Furina_ByeBye.png'];
       case SiriOrbPhase.idle:
       case SiriOrbPhase.hidden:
-        return const ['${_base}Furina_Happy.png'];
+        return const [
+          '${_base}Furina_Happy.png',
+          '${_base}Furina_wake1.png',
+        ];
     }
   }
 

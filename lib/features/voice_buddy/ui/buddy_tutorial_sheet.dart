@@ -273,9 +273,7 @@ class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
                   }),
                   const SizedBox(height: 12),
                   Text(
-                    isEn
-                        ? 'Favorite Nickname (Leave blank to use ${curProfile.defaultNickname})'
-                        : 'Panggilan Kesayangan (Kosongkan untuk pakai ${curProfile.defaultNickname})',
+                    isEn ? 'Visual Appearance' : 'Tampilan Visual',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -283,27 +281,34 @@ class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  TextField(
-                    controller: _nameCtrl,
-                    maxLength: 20,
-                    onChanged: (v) =>
-                        BuddyVoiceConfig.instance.setCustomNickname(v),
-                    style: TextStyle(color: textPrimary, fontSize: 13),
-                    decoration: InputDecoration(
-                      counterText: '',
-                      hintText: isEn
-                          ? 'Example: ${curProfile.defaultNickname}'
-                          : 'Contoh: ${curProfile.defaultNickname}',
-                      hintStyle: TextStyle(color: textSec),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 11,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildAppearanceOption(
+                          label: isEn ? 'Orb' : 'Orb (Default)',
+                          selected:
+                              BuddyVoiceConfig.instance.avatarMode == 'orb',
+                          isDark: isDark,
+                          textPrimary: textPrimary,
+                          onTap: () =>
+                              BuddyVoiceConfig.instance.setAvatarMode('orb'),
+                        ),
                       ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildAppearanceOption(
+                          label: isEn
+                              ? 'Special Avatar (Furina)'
+                              : 'Avatar Spesial (Furina)',
+                          selected:
+                              BuddyVoiceConfig.instance.avatarMode == 'special',
+                          isDark: isDark,
+                          textPrimary: textPrimary,
+                          onTap: () => BuddyVoiceConfig.instance
+                              .setAvatarMode('special'),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                     ],
                   ),
@@ -313,6 +318,60 @@ class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildAppearanceOption({
+    required String label,
+    required bool selected,
+    required bool isDark,
+    required Color textPrimary,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color: selected
+              ? const Color(0xFFF26B1D).withValues(alpha: 0.14)
+              : (isDark ? const Color(0xFF1A2230) : const Color(0xFFF8FAFC)),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFFF26B1D)
+                : (isDark
+                    ? Colors.white.withValues(alpha: 0.1)
+                    : Colors.black.withValues(alpha: 0.08)),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              size: 17,
+              color: selected ? const Color(0xFFF26B1D) : Colors.grey,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
