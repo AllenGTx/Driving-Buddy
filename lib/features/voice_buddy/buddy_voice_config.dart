@@ -50,7 +50,7 @@ class BuddyVoiceConfig extends ChangeNotifier {
   static const String _prefCustomName = 'buddy_custom_nickname';
   static const String _prefAvatarMode = 'buddy_avatar_mode';
 
-  BuddyVoiceProfile _profile = BuddyVoiceProfile.furina;
+  BuddyVoiceProfile _profile = BuddyVoiceProfile.john;
   String _customNickname = '';
   String _avatarMode = 'orb';
   bool _loaded = false;
@@ -74,8 +74,10 @@ class BuddyVoiceConfig extends ChangeNotifier {
       if (savedProf != null) {
         _profile = BuddyVoiceProfile.values.firstWhere(
           (v) => v.name == savedProf,
-          orElse: () => BuddyVoiceProfile.furina,
+          orElse: () => BuddyVoiceProfile.john,
         );
+      } else {
+        _profile = BuddyVoiceProfile.john;
       }
       _customNickname = prefs.getString(_prefCustomName) ?? '';
       final savedMode = prefs.getString(_prefAvatarMode);

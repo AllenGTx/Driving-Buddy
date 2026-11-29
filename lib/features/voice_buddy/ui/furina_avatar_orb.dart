@@ -249,7 +249,8 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
   }
 
   // ── Frame cycling ───────────────────────────────────────────────────────────
-  // Hanya angry yang sequential loop; state multi-frame lainnya menggunakan RNG.
+  // RNG = gacha 1 gambar saat masuk state, lalu tampilkan gambar itu saja.
+  // Hanya Marah (angry) dan Thinking (saat gacha jatuh ke sequential 33%) yang loop.
   bool _isAngryReply() {
     if (widget.phase != SiriOrbPhase.speaking) return false;
     final low = widget.replyText.toLowerCase();
@@ -259,25 +260,41 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
         low.contains('jangan bercanda');
   }
 
-  bool _isSequentialState() => _isAngryReply();
-
   void _startFrameCycle() {
     _frameTimer?.cancel();
     final frames = _resolveFrames();
     if (frames.isEmpty) return;
-    final sequential = _isSequentialState();
-    _frameIndex = sequential ? 0 : math.Random().nextInt(frames.length);
-    if (frames.length <= 1) return;
-    _frameTimer = Timer.periodic(const Duration(milliseconds: 420), (_) {
-      if (!mounted) return;
-      setState(() {
-        if (sequential) {
+
+    if (widget.phase == SiriOrbPhase.thinking && frames.length >= 2) {
+      // 33% thinking1 diam, 33% thinking2 diam, 33% thinking sequential loop
+      final roll = math.Random().nextInt(3);
+      if (roll < 2) {
+        _frameIndex = roll;
+        return;
+      }
+      _frameIndex = 0;
+      _frameTimer = Timer.periodic(const Duration(milliseconds: 560), (_) {
+        if (!mounted) return;
+        setState(() {
           _frameIndex = (_frameIndex + 1) % frames.length;
-        } else {
-          _frameIndex = math.Random().nextInt(frames.length);
-        }
+        });
       });
-    });
+      return;
+    }
+
+    if (_isAngryReply() && frames.length >= 2) {
+      _frameIndex = 0;
+      _frameTimer = Timer.periodic(const Duration(milliseconds: 560), (_) {
+        if (!mounted) return;
+        setState(() {
+          _frameIndex = (_frameIndex + 1) % frames.length;
+        });
+      });
+      return;
+    }
+
+    // Semua state lain: gacha 1 gambar saja, tidak berubah-ubah
+    _frameIndex = math.Random().nextInt(frames.length);
   }
 
   @override
@@ -366,6 +383,16 @@ class _FurinaAvatarOrbState extends State<FurinaAvatarOrb>
             low.contains('sama-sama') ||
             low.contains('nanti lagi')) {
           return const ['${_base}Furina_ByeBye.png'];
+        }
+        if (low.contains('ya? gimana') ||
+            low.contains('gimana sayang') ||
+            low.contains('ada apa') ||
+            low.startsWith('iya?')) {
+          return const [
+            '${_base}Furina_wake.png',
+            '${_base}Furina_wake1.png',
+            '${_base}Furina_Happy.png',
+          ];
         }
         if (low.contains('apakah yang kamu maksud') ||
             low.contains('maksudmu') ||
