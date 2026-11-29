@@ -1,0 +1,16 @@
+▁ Y O ▁JO H N :2.0 #0.15
+▁HE Y ▁JO H N :2.0 #0.15
+▁HA LO ▁JO H N :2.0 #0.15
+▁HI ▁JO H N :2.0 #0.15
+▁ Y O ▁JA NE :2.0 #0.15
+▁HE Y ▁JA NE :2.0 #0.15
+▁HA LO ▁JA NE :2.0 #0.15
+▁HI ▁JA NE :2.0 #0.15
+▁ Y O ▁RI N A :2.0 #0.15
+▁HE Y ▁RI N A :2.0 #0.15
+▁HA LO ▁RI N A :2.0 #0.15
+▁HI ▁RI N A :2.0 #0.15
+▁ Y O ▁F UR IN A :2.0 #0.15
+▁HE Y ▁F UR IN A :2.0 #0.15
+▁HA LO ▁F UR IN A :2.0 #0.15
+▁HI ▁F UR IN A :2.0 #0.15

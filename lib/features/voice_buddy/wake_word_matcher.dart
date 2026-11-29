@@ -85,7 +85,7 @@ class WakeWordMatcher {
   };
 
   static final RegExp _gluedPrefixPattern = RegExp(
-    r'^(oi|oy|woi|woy|ei|ey|eh|hei|heii|hey|heyy|hai|hi|halo|hallo|haloo|alo|yo|yoo|ya)(rina|rinaa|furina|jane|jein|jeni|jan|jen|john|jon|jhon|buddy|badi)$',
+    r'^(oi|oy|woi|woy|ei|ey|eh|hei|heii|hey|heyy|hai|hi|halo|hallo|haloo|alo|yo|yoo|ya)(rina|rinaa|rena|furina|forina|purina|frina|jane|jein|jeni|jan|jen|jay|jey|john|jon|jhon|joan|chon|jone|buddy|badi)$',
   );
 
   static bool _matchesAlias(String word, Set<String> aliases, String nickLow) {

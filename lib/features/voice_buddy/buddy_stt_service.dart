@@ -14,6 +14,7 @@ import '../../services/device_control_service.dart';
 import '../../services/language_service.dart';
 import '../llm_chat/llm_chat_config.dart';
 import 'buddy_voice_config.dart';
+import 'sherpa_kws_service.dart';
 
 class BuddySttService {
   BuddySttService({http.Client? httpClient})
@@ -141,6 +142,7 @@ class BuddySttService {
       _wakeLoopFuture = null;
     }
     inputEnergy.value = 0.0;
+    await SherpaKwsService.instance.stop();
     try {
       if (_speech.isListening) {
         await _speech.stop();
@@ -149,6 +151,10 @@ class BuddySttService {
   }
 
   Future<void> _runAcousticWakeLoop() async {
+    // Catatan: Sherpa-ONNX KWS (gigaspeech-3.3M) hanya mendukung aksen Inggris-AS
+    // dan tidak mendeteksi "Halo John/Jane/Rina" beraksen Indonesia.
+    // Gunakan Acoustic VAD Micro-Burst + STT yang mendukung aksen Indonesia & Inggris.
+
     double rollingAmbientDb = -48.0;
     bool calibratedOnce = false;
 
@@ -252,11 +258,11 @@ class BuddySttService {
                   (rollingAmbientDb * 0.90 + curDb * 0.10).clamp(-58.0, -28.0);
             }
 
-            // Saat musik aktif (lantai bising naik, misal > -48 dB), suara vokal user harus setidaknya
-            // +3.0 dB di atas musik agar dentuman beat/instrumen musik tidak memicu VAD palsu.
-            // Saat hening total, sensitivitas tetap tinggi di -55 dB.
-            final onsetDelta = (rollingAmbientDb > -48.0) ? 3.0 : 0.8;
-            final onsetDb = math.max(-55.0, rollingAmbientDb + onsetDelta);
+            // Saat musik aktif (lantai bising naik, misal > -48 dB), suara vokal user cukup +1.5 dB
+            // di atas musik agar suara pelan (30% volume) tetap tertangkap, sementara spike <150ms ditolak.
+            // Saat hening total, sensitivitas tetap tinggi di -57 dB.
+            final onsetDelta = (rollingAmbientDb > -48.0) ? 1.5 : 0.5;
+            final onsetDb = math.max(-57.0, rollingAmbientDb + onsetDelta);
 
             // endDb: Saat musik latar aktif, ambang hening dinaikkan di atas lantai musik
             // agar jeda sapaan user bisa dideteksi meski musik latar masih berbunyi.
@@ -311,7 +317,8 @@ class BuddySttService {
           break;
         }
 
-        if (heardBurst && speechTicks >= 1) {
+        // Minimal 3 ticks (~150ms) agar dentuman/klik musik singkat tidak memicu halusinasi STT
+        if (heardBurst && speechTicks >= 3) {
           final text = await _uploadToServerStt(
             filePath: segPath,
             buddyNameHint: BuddyVoiceConfig.instance.activeNickname,

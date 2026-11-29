@@ -40,6 +40,7 @@ dependencies:
   flutter_tts: ^4.2.5
   speech_to_text: ^7.5.0
   record: ^7.2.0
+  sherpa_onnx: ^2.0.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -50,6 +51,7 @@ flutter:
 
   assets:
     - assets/models/face_landmark.tflite
+    - assets/models/kws/
     - assets/images/meme_tidur.png
     - assets/images/LOGOAPP.png
     - assets/images/DrivingBuddyLogo.png
