@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../../../services/language_service.dart';
+import '../buddy_voice_config.dart';
 import '../voice_buddy_controller.dart';
 import 'furina_avatar_orb.dart';
 import 'siri_orange_orb.dart';
