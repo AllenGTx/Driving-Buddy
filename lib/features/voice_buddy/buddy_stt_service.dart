@@ -219,7 +219,7 @@ class BuddySttService {
               androidConfig: AndroidRecordConfig(
                 // voiceRecognition menerapkan Acoustic Echo Cancellation (AEC) dan gain suara manusia
                 // yang sangat peka hingga jarak 70-100cm bahkan saat musik sedang berputar.
-                audioSource: AndroidAudioSource.voiceRecognition,
+                audioSource: AndroidAudioSource.voiceCommunication,
                 manageBluetooth: false,
               ),
             ),
@@ -466,7 +466,7 @@ class BuddySttService {
             echoCancel: true,
             noiseSuppress: true,
             androidConfig: AndroidRecordConfig(
-              audioSource: AndroidAudioSource.voiceRecognition,
+              audioSource: AndroidAudioSource.voiceCommunication,
               manageBluetooth: false,
             ),
           ),

@@ -346,7 +346,7 @@ class SpotifyIslandController extends ChangeNotifier {
       final uri = Uri.parse(
         '${LlmChatConfig.shared.baseUrl}/music/search?q=${Uri.encodeQueryComponent(rawQuery)}',
       );
-      final resp = await _http.get(uri).timeout(const Duration(seconds: 5));
+      final resp = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         final rawTracks = data['tracks'];
@@ -965,6 +965,12 @@ class SpotifyIslandController extends ChangeNotifier {
     // ── PRIORITAS 2: JIKA TIDAK ADA DIRECT/DOWNLOAD STREAM, GUNAKAN YOUTUBE MUSIC (YoutubeExplode)
     // Ekstrak audio m4a penuh langsung menggunakan IP HP pengguna.
     if (resolvedYtVideoId != null && resolvedYtVideoId.isNotEmpty) {
+      if (_track.coverUrl.isEmpty) {
+        _track = _track.copyWith(
+          coverUrl: 'https://i.ytimg.com/vi/$resolvedYtVideoId/hqdefault.jpg',
+        );
+        notifyListeners();
+      }
       if (_prewarmYtQuery == track.spotifyQuery.trim() && _prewarmYtUrlFuture != null) {
         try {
           final prewarmedUrl = await _prewarmYtUrlFuture;
