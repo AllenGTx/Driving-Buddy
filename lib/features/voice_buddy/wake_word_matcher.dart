@@ -85,14 +85,15 @@ class WakeWordMatcher {
   };
 
   static final RegExp _gluedPrefixPattern = RegExp(
-    r'^(oi|oy|woi|woy|ei|ey|eh|hei|heii|hey|heyy|hai|hi|halo|hallo|haloo|alo|yo|yoo|ya)(rina|rinaa|rena|furina|forina|purina|frina|jane|jein|jeni|jan|jen|jay|jey|john|jon|jhon|joan|chon|jone|buddy|badi)$',
+    r'^(oi|oy|woi|woy|ei|ey|eh|hei|heii|hey|heyy|hai|hi|halo|hallo|haloo|alo|yo|yoo|ya)(rina|rinaa|rena|furina|forina|purina|frina|jane|jein|jeni|jan|jen|jay|jey|john|jon|jhon|joan|chon|jone|jun|yohn|shon|shan|joon|djon|djohn|buddy|badi)$',
   );
 
   static bool _matchesAlias(String word, Set<String> aliases, String nickLow) {
     if (aliases.contains(word)) return true;
     if (_gluedPrefixPattern.hasMatch(word)) return true;
     if (nickLow.isNotEmpty && word == '$nickLow$nickLow') return true;
-    if (nickLow.length >= 4 && word.length >= 3 && _levenshtein(word, nickLow) <= 1) {
+    final maxDist = (nickLow == 'john' || nickLow == 'jon') ? 2 : 1;
+    if (nickLow.length >= 4 && word.length >= 3 && _levenshtein(word, nickLow) <= maxDist) {
       return true;
     }
     return false;
@@ -193,6 +194,8 @@ class WakeWordMatcher {
           'john', 'jon', 'jhon', 'joni', 'johan', 'johny', 'johnny', 'zon', 'don', 'jo',
           'yon', 'jong', 'yoon', 'jun', 'chon', 'jean', 'shan', 'shon', 'yohan', 'yohn',
           'yoan', 'joan', 'joon', 'sean', 'shawn', 'zone', 'yojon', 'yojo',
+          'djohn', 'dyohn', 'djone', 'djun', 'jonh', 'yonh', 'jonah', 'djona',
+          'jhan', 'jahn', 'jone', 'jown', 'jaon', 'halojon', 'haloyon', 'yoyon', 'haiyon', 'eiyon',
           'heijohn', 'heijon', 'haijohn', 'haijon', 'oijohn', 'oijon', 'eijohn', 'halojohn', 'yojohn',
         });
         break;

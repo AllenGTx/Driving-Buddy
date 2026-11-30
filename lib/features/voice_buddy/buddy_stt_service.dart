@@ -261,7 +261,7 @@ class BuddySttService {
             // Saat musik aktif (lantai bising naik, misal > -48 dB), suara vokal user cukup +1.5 dB
             // di atas musik agar suara pelan (30% volume) tetap tertangkap, sementara spike <150ms ditolak.
             // Saat hening total, sensitivitas tetap tinggi di -57 dB.
-            final onsetDelta = (rollingAmbientDb > -48.0) ? 1.5 : 0.5;
+            final onsetDelta = (rollingAmbientDb > -48.0) ? 1.2 : 0.5;
             final onsetDb = math.max(-57.0, rollingAmbientDb + onsetDelta);
 
             // endDb: Saat musik latar aktif, ambang hening dinaikkan di atas lantai musik
@@ -318,7 +318,8 @@ class BuddySttService {
         }
 
         // Minimal 3 ticks (~150ms) agar dentuman/klik musik singkat tidak memicu halusinasi STT
-        if (heardBurst && speechTicks >= 3) {
+        final minTicks = (rollingAmbientDb > -48.0) ? 3 : 2;
+        if (heardBurst && speechTicks >= minTicks) {
           final text = await _uploadToServerStt(
             filePath: segPath,
             buddyNameHint: BuddyVoiceConfig.instance.activeNickname,
