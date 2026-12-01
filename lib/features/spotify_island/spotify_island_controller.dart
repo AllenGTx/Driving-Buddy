@@ -122,8 +122,10 @@ class SpotifyIslandController extends ChangeNotifier {
   double _currentTimeSec = 0.0;
   double _durationSec = 210.0;
 
-  // Guard agar onPlayerComplete tidak trigger auto-next saat user sedang drag slider
+    // Guard agar onPlayerComplete tidak trigger auto-next saat user sedang drag slider
   bool _isSeeking = false;
+  int _seekSessionToken = 0;
+  DateTime _lastSkipAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   List<SpotifyTrackInfo> _playlist = const [];
   int _playlistIndex = 0;
@@ -718,11 +720,11 @@ class SpotifyIslandController extends ChangeNotifier {
           .timeout(const Duration(seconds: 6));
     } catch (_) {
       try {
-        // Fallback: mweb
+        // Fallback 1: safari & tv (menggantikan mweb yang error URI di 3.1.0)
         manifest = await yt.videos.streamsClient
             .getManifest(
               videoId,
-              ytClients: [YoutubeApiClient.mweb],
+              ytClients: [YoutubeApiClient.safari, YoutubeApiClient.tv],
             )
             .timeout(const Duration(seconds: 5));
       } catch (_) {
@@ -832,6 +834,7 @@ class SpotifyIslandController extends ChangeNotifier {
   }) async {
     await init();
     final myToken = ++_playSessionToken;
+    _isClosing = false;
     _nativeSpotifyMode = false;
     _nativePollTimer?.cancel();
     _nativePollTimer = null;
@@ -942,9 +945,9 @@ class SpotifyIslandController extends ChangeNotifier {
       }
     }
 
-    // 1B: Unduh file audio utuh dari backend (misal SoundCloud full-track via backend proxy)
-    // Ini yang membuat lagu seperti Still Into You Paramore langsung lancar jaya!
-    if (resolvedUrl != null && resolvedUrl.isNotEmpty && (resolvedMode == 'download' || !resolvedUrl.startsWith('http'))) {
+    // 1B: Unduh file audio utuh dari backend (hanya jika tidak ada yt_video_id, karena proxy /music/stream?mode=file sering timeout >12s di HF Space)
+    final isSelfFileProxy = resolvedUrl != null && resolvedUrl.contains('/music/stream') && resolvedUrl.contains('mode=file');
+    if (resolvedUrl != null && resolvedUrl.isNotEmpty && (resolvedMode == 'download' || !resolvedUrl.startsWith('http')) && (!isSelfFileProxy || resolvedYtVideoId == null || resolvedYtVideoId.isEmpty)) {
       final fullDownloadUrl = resolvedUrl.startsWith('http')
           ? resolvedUrl
           : '$baseUrl$resolvedUrl';
@@ -1001,7 +1004,7 @@ class SpotifyIslandController extends ChangeNotifier {
             final started = await _playUrlAndVerifyStarted(
               prewarmedUrl,
               sessionToken: sessionToken,
-              timeout: const Duration(seconds: 4),
+              timeout: const Duration(seconds: 7),
             );
             if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
             if (started) return;
@@ -1027,20 +1030,18 @@ class SpotifyIslandController extends ChangeNotifier {
             final started = await _playUrlAndVerifyStarted(
               ytAudioUrl,
               sessionToken: sessionToken,
-              timeout: const Duration(seconds: 4),
+              timeout: const Duration(seconds: 7),
             );
             if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
             if (started) return;
           }
 
           // 2) Fast direct chunk download via streamsClient.get(audioStream)
-          // Client IOS_PRODUCER mengalirkan file m4a penuh (3-4 MB) tanpa terputus di 1 MB
+          // Unduh penuh lalu tutup file sebelum memutar agar MediaPlayer Android tidak error pada M4A setengah jadi.
           try {
             final dir = await getTemporaryDirectory();
             final nextFile = File('${dir.path}/buddy_track_$sessionToken.m4a');
             final sink = nextFile.openWrite();
-            bool startedPlaying = false;
-            int bytesWritten = 0;
             try {
               await (() async {
                 await for (final chunk in yt.videos.streamsClient.get(audioStream)) {
@@ -1048,22 +1049,8 @@ class SpotifyIslandController extends ChangeNotifier {
                     break;
                   }
                   sink.add(chunk);
-                  bytesWritten += chunk.length;
-                  // 128 KB cukup untuk ~1 detik audio M4A 128kbps — mulai play instan di HP
-                  if (!startedPlaying && bytesWritten >= 131072) {
-                    startedPlaying = true;
-                    await sink.flush();
-                    if (sessionToken == _playSessionToken && _isVisible && !_isClosing) {
-                      if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
-                        _durationSec = resolvedDur.toDouble();
-                        notifyListeners();
-                      }
-                      await _audioPlayer.setVolume(0.92);
-                      await _audioPlayer.play(DeviceFileSource(nextFile.path));
-                    }
-                  }
                 }
-              })().timeout(const Duration(seconds: 25));
+              })().timeout(const Duration(seconds: 40));
               await sink.flush();
             } finally {
               await sink.close();
@@ -1074,7 +1061,7 @@ class SpotifyIslandController extends ChangeNotifier {
               return;
             }
 
-            if (!startedPlaying && nextFile.existsSync() && nextFile.lengthSync() > 16384) {
+            if (nextFile.existsSync() && nextFile.lengthSync() > 16384) {
               final prevFile = _activeMusicFile;
               _activeMusicFile = nextFile;
               if (prevFile != null && prevFile.path != nextFile.path) {
@@ -1086,13 +1073,6 @@ class SpotifyIslandController extends ChangeNotifier {
               }
               await _audioPlayer.setVolume(0.92);
               await _audioPlayer.play(DeviceFileSource(nextFile.path));
-              return;
-            } else if (startedPlaying) {
-              final prevFile = _activeMusicFile;
-              _activeMusicFile = nextFile;
-              if (prevFile != null && prevFile.path != nextFile.path) {
-                unawaited(prevFile.delete().catchError((_) => prevFile));
-              }
               return;
             } else {
               unawaited(nextFile.delete().catchError((_) => nextFile));
@@ -1169,12 +1149,15 @@ class SpotifyIslandController extends ChangeNotifier {
     if (!_isVisible || _isClosing) return;
     if (_isPlaying) {
       await pausePlayback();
-    } else {
+    } else if (!_isBuffering) {
       await resumePlayback();
     }
   }
 
   Future<SpotifyTrackInfo> skipNext() async {
+    final now = DateTime.now();
+    if (now.difference(_lastSkipAt).inMilliseconds < 400) return _track;
+    _lastSkipAt = now;
     if (_nativeSpotifyMode) {
       await DeviceControlService.instance.sendMediaCommand('next');
       await Future<void>.delayed(const Duration(milliseconds: 650));
@@ -1188,7 +1171,9 @@ class SpotifyIslandController extends ChangeNotifier {
       return nextTrack;
     }
     // Jika hanya 1 lagu di daftar, cari variasi lagu berikutnya dari artis yang sama
-    final moreQuery = '${_track.artist} popular songs';
+    final moreQuery = _track.artist.trim().isNotEmpty
+        ? '${_track.artist} popular songs'
+        : '${_track.title} official';
     await fetchTrackMetadata(moreQuery);
     if (_playlist.isNotEmpty) {
       final diffIdx = _playlist.indexWhere(
@@ -1242,15 +1227,19 @@ class SpotifyIslandController extends ChangeNotifier {
 
   /// Dipanggil saat drag slider DIMULAI — freeze onPlayerComplete agar tidak trigger auto-next
   void onSeekStart() {
+    _seekSessionToken++;
     _isSeeking = true;
   }
 
   /// Dipanggil saat drag slider SELESAI — seek final sekali saja, lalu buka guard
   void onSeekEnd(double seconds) {
+    final token = ++_seekSessionToken;
     seekTo(seconds);
     // Tunda sedikit agar AudioPlayer selesai seek sebelum guard dibuka
     Future<void>.delayed(const Duration(milliseconds: 600), () {
-      _isSeeking = false;
+      if (token == _seekSessionToken) {
+        _isSeeking = false;
+      }
     });
   }
 

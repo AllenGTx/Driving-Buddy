@@ -565,7 +565,7 @@ class VoiceBuddyController extends ChangeNotifier {
     // 1. MUTE SEKETIKA: Hentikan/mute suara musik langsung di milidetik pertama wake word valid!
     // Tidak menunggu jeda apa pun agar intro lagu berikutnya / speaker HP langsung sunyi.
     final spotifyCtrl = SpotifyIslandController.instance;
-    if (spotifyCtrl.isVisible && spotifyCtrl.isPlaying) {
+    if (spotifyCtrl.isVisible && (spotifyCtrl.isPlaying || spotifyCtrl.isBuffering)) {
       unawaited(spotifyCtrl.setBuddySpeechDucking(true, fullMute: true));
     }
 
