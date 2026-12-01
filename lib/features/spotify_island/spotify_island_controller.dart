@@ -1140,6 +1140,7 @@ class SpotifyIslandController extends ChangeNotifier {
       await _startInAppTrackStream(_track, sessionToken: ++_playSessionToken);
       return;
     }
+    await _audioPlayer.setVolume(0.92);
     await _audioPlayer.resume();
   }
 
