@@ -24,6 +24,8 @@ class SpotifyTrackInfo {
     this.streamPath = '',
     this.coverBytes,
     this.isAd = false,
+    this.isFound = true,
+    this.needsConfirmation = false,
   });
 
   final String title;
@@ -35,6 +37,8 @@ class SpotifyTrackInfo {
   final String streamPath;
   final Uint8List? coverBytes;
   final bool isAd;
+  final bool isFound;
+  final bool needsConfirmation;
 
   SpotifyTrackInfo copyWith({
     String? title,
@@ -78,6 +82,8 @@ class SpotifyTrackInfo {
       streamPath: rawStreamPath.isNotEmpty
           ? rawStreamPath
           : '/music/stream?q=${Uri.encodeQueryComponent(spQuery)}&dur=$dur',
+      isFound: data['found'] != false,
+      needsConfirmation: data['needs_confirmation'] == true,
     );
   }
 }
@@ -349,6 +355,17 @@ class SpotifyIslandController extends ChangeNotifier {
       final resp = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (data['found'] == false) {
+          return SpotifyTrackInfo(
+            title: rawQuery,
+            artist: '',
+            coverUrl: '',
+            previewUrl: '',
+            durationSec: 210,
+            spotifyQuery: rawQuery,
+            isFound: false,
+          );
+        }
         final rawTracks = data['tracks'];
         if (rawTracks is List && rawTracks.isNotEmpty) {
           final parsed = rawTracks

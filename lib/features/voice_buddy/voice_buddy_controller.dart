@@ -1142,7 +1142,7 @@ class VoiceBuddyController extends ChangeNotifier {
         // Hapus filler "yang judul lagunya" / "yang berjudul" bila user menyebut nama artis di depan
         .replaceAll(RegExp(r'\b(?:yang\s+judul\s+lagunya|yang\s+berjudul|judulnya|lagunya)\b', caseSensitive: false), ' ')
         // Hapus artefak Whisper: Whisper sering menambahkan "Saya"/"Aku"/"Ku" di awal transkripsi Indonesia
-        .replaceAll(RegExp(r'^(?:saya|aku|ku|tolong|coba)\s+', caseSensitive: false), '')
+        .replaceAll(RegExp(r'^(?:saya|aku|ku|tolong|coba|lagu|musik)\s+', caseSensitive: false), '')
         .replaceAll(RegExp(r'[\?\!\.]'), '')
         .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
@@ -1193,6 +1193,81 @@ class VoiceBuddyController extends ChangeNotifier {
         if (retryTrack.previewUrl.isNotEmpty || !retryTrack.streamPath.contains(Uri.encodeQueryComponent(cleanedQuery))) {
           track = retryTrack;
         }
+      }
+    }
+
+    // Jika lagu benar-benar tidak ditemukan di katalog maupun LLM fallback, jangan munculkan Dynamic Island kosong!
+    if (!track.isFound) {
+      final notFoundMsg = isEn
+          ? 'Sorry, I couldn\'t find that song. Could you repeat the title and artist?'
+          : 'Maaf, aku belum bisa nemuin lagunya. Boleh ulangi judul dan penyanyinya?';
+      _replyText = notFoundMsg;
+      notifyListeners();
+      await _tts.speakReply(
+        profile: profile,
+        text: notFoundMsg,
+        onPlaybackStart: () {
+          if (turnId != _turnId) return;
+          _replyText = notFoundMsg;
+          _setPhase(SiriOrbPhase.speaking);
+        },
+      );
+      if (turnId != _turnId) return true;
+      _scheduleDismissAndResume();
+      return true;
+    }
+
+    // Jika lagu berasal dari tebakan LLM (karena salah eja STT), konfirmasi dulu sebelum memutar
+    if (track.needsConfirmation) {
+      final hasArtist = track.artist.isNotEmpty &&
+          !{'Music Stream', 'Spotify', 'spotify', 'music stream'}.contains(track.artist.trim());
+      final askConfirmMsg = isEn
+          ? (hasArtist
+              ? 'Did you mean ${track.title} by ${track.artist}? Say Yes to play it now.'
+              : 'Did you mean ${track.title}? Say Yes to play it now.')
+          : (hasArtist
+              ? 'Apakah yang kamu maksud adalah lagu ${track.title} yang dibawakan oleh ${track.artist}? Katakan Ya jika ingin memutar lagunya sekarang.'
+              : 'Apakah yang kamu maksud adalah lagu ${track.title}? Katakan Ya jika ingin memutar lagunya sekarang.');
+      _replyText = askConfirmMsg;
+      notifyListeners();
+      await _tts.speakReply(
+        profile: profile,
+        text: askConfirmMsg,
+        onPlaybackStart: () {
+          if (turnId != _turnId) return;
+          _replyText = askConfirmMsg;
+          _setPhase(SiriOrbPhase.speaking);
+        },
+      );
+      if (turnId != _turnId) return true;
+
+      _transcriptText = isEn ? 'Listening...' : 'Mendengarkan...';
+      _setPhase(SiriOrbPhase.listening);
+      final answer = (await _stt.captureAndTranscribeCommand(
+        buddyNameHint: activeNickname,
+        initialSilenceTimeout: _followUpSilenceTimeout,
+      )).trim();
+      if (turnId != _turnId) return true;
+      if (answer.isEmpty) {
+        await dismissSheet();
+        return true;
+      }
+
+      final ansLow = answer.toLowerCase();
+      final isYes = RegExp(r'\b(?:ya|iya|yes|yeah|yup|betul|benar|bener|oke|ok|putar|setel|play)\b', caseSensitive: false).hasMatch(ansLow) &&
+          !RegExp(r'\b(?:bukan|tidak|nggak|gak|no|salah)\b', caseSensitive: false).hasMatch(ansLow);
+      if (!isYes) {
+        final corrected = answer
+            .replaceAll(RegExp(r'^(?:bukan|salah|tidak|nggak|gak|no)\b[\s,]*', caseSensitive: false), '')
+            .replaceAll(RegExp(r'\b(?:yang\s+kumaksud|yang\s+aku\s+maksud|maksudku|maksud\s+saya|maksudnya|itu|adalah)\b', caseSensitive: false), ' ')
+            .replaceAll(RegExp(r'^(?:lagu|musik)\s+', caseSensitive: false), '')
+            .replaceAll(RegExp(r'\s{2,}'), ' ')
+            .trim();
+        if (corrected.length >= 3) {
+          return _tryHandleSpotifyVoiceCommand('putar lagu $corrected', profile: profile, turnId: turnId);
+        }
+        await dismissSheet();
+        return true;
       }
     }
 
