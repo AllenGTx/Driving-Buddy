@@ -988,6 +988,7 @@ class SpotifyIslandController extends ChangeNotifier {
         );
         notifyListeners();
       }
+      bool prewarmUrlFailed = false;
       if (_prewarmYtQuery == track.spotifyQuery.trim() && _prewarmYtUrlFuture != null) {
         try {
           final prewarmedUrl = await _prewarmYtUrlFuture;
@@ -1000,9 +1001,11 @@ class SpotifyIslandController extends ChangeNotifier {
             final started = await _playUrlAndVerifyStarted(
               prewarmedUrl,
               sessionToken: sessionToken,
+              timeout: const Duration(seconds: 4),
             );
             if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
             if (started) return;
+            prewarmUrlFailed = true;
           }
         } catch (_) {
           if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
@@ -1015,8 +1018,8 @@ class SpotifyIslandController extends ChangeNotifier {
         if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
         if (audioStream != null) {
           final ytAudioUrl = audioStream.url.toString();
-          // 1) Utama: putar langsung via UrlSource
-          if (ytAudioUrl.startsWith('http')) {
+          // 1) Utama: putar langsung via UrlSource (lewati jika prewarmedUrl baru saja gagal)
+          if (!prewarmUrlFailed && ytAudioUrl.startsWith('http')) {
             if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
               _durationSec = resolvedDur.toDouble();
               notifyListeners();
@@ -1024,6 +1027,7 @@ class SpotifyIslandController extends ChangeNotifier {
             final started = await _playUrlAndVerifyStarted(
               ytAudioUrl,
               sessionToken: sessionToken,
+              timeout: const Duration(seconds: 4),
             );
             if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
             if (started) return;

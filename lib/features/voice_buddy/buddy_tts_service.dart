@@ -566,36 +566,13 @@ class BuddyTtsService {
         return true;
       }
 
-      // networkError = timeout / 502 / koneksi putus saat TTS sedang diproses.
-      // Khusus Furina: JANGAN putar offline_signal.wav (bukan salah koneksi user, tapi Furina-nya yg timeout).
-      // Langsung fallback ke _speakNative supaya Furina tetap berbicara dengan suara default.
-      // Jane & John: tetap putar offline_signal.wav lokal karena mereka bergantung Edge TTS (butuh internet).
+      // networkError = timeout / 502 / koneksi putus saat TTS cloud sedang diproses (misal cold-start awal).
+      // Jangan putar offline_signal.wav agar tidak menyalahkan koneksi saat internet sebenarnya nyala;
+      // langsung fallback ke _speakNative supaya asisten tetap mengucapkan teks konfirmasi/jawaban yang tampil di layar!
       if (!_cancelled) {
-        if (profile == BuddyVoiceProfile.furina) {
-          // Furina timeout/502 → pakai suara native langsung (tidak menyalahkan sinyal user!)
-          fireStartOnce();
-          _startWavOrSyllableEnvelope(trimmed);
-          await _speakNative(profile, trimmed);
-        } else {
-          final isEn = LanguageService.instance.isEnglish;
-          final offPath = offlineSignalAssetFor(profile, isEnglish: isEn);
-          final offTxt = offlineSignalTextFor(profile, isEnglish: isEn);
-          final offBytes = await _loadAssetBytes('assets/$offPath');
-          if (offBytes != null && offBytes.lengthInBytes > 256) {
-            fireStartOnce();
-            _startWavOrSyllableEnvelope(offTxt, wavBytes: offPath.endsWith('.wav') ? offBytes : null);
-            final done = Completer<void>();
-            _activeSpeak = done;
-            await _player.setReleaseMode(ReleaseMode.stop);
-            await _player.setVolume(1.0);
-            await _player.play(AssetSource(offPath));
-            await done.future.timeout(const Duration(seconds: 14), onTimeout: () {});
-            return false;
-          }
-          fireStartOnce();
-          _startWavOrSyllableEnvelope(trimmed);
-          await _speakNative(profile, trimmed);
-        }
+        fireStartOnce();
+        _startWavOrSyllableEnvelope(trimmed);
+        await _speakNative(profile, trimmed);
       }
       return false;
     } finally {
