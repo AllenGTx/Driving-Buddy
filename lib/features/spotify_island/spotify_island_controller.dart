@@ -1093,8 +1093,8 @@ class SpotifyIslandController extends ChangeNotifier {
       await syncFromNativeSpotifyNow();
       return _track;
     }
-    if (_playlist.length > 1) {
-      _playlistIndex = (_playlistIndex + 1) % _playlist.length;
+    if (_playlist.length > 1 && _playlistIndex + 1 < _playlist.length) {
+      _playlistIndex = _playlistIndex + 1;
       final nextTrack = _playlist[_playlistIndex];
       await playSongOnIsland(nextTrack);
       return nextTrack;
