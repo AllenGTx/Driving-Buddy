@@ -711,16 +711,16 @@ class SpotifyIslandController extends ChangeNotifier {
   ) async {
     StreamManifest? manifest;
     try {
-      // Prioritas 1: IOS_PRODUCER terbukti 100% bebas blokir 403 & unduh instan < 0.5 detik
+      // Prioritas 1: androidVr & ios (client resmi terbaru youtube_explode_dart 3.1.0)
       manifest = await yt.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: [_iosProducerClient],
+            ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
           )
           .timeout(const Duration(seconds: 6));
     } catch (_) {
       try {
-        // Fallback 1: safari & tv (menggantikan mweb yang error URI di 3.1.0)
+        // Fallback 1: safari & tv
         manifest = await yt.videos.streamsClient
             .getManifest(
               videoId,
@@ -729,10 +729,11 @@ class SpotifyIslandController extends ChangeNotifier {
             .timeout(const Duration(seconds: 5));
       } catch (_) {
         try {
+          // Fallback 2: IOS_PRODUCER
           manifest = await yt.videos.streamsClient
               .getManifest(
                 videoId,
-                ytClients: [YoutubeApiClient.ios, YoutubeApiClient.androidVr],
+                ytClients: [_iosProducerClient],
               )
               .timeout(const Duration(seconds: 4));
         } catch (_) {
