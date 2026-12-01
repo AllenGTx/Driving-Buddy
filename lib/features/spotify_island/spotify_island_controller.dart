@@ -580,8 +580,6 @@ class SpotifyIslandController extends ChangeNotifier {
 
   String _prewarmQuery = '';
   Future<Map<String, dynamic>?>? _prewarmFuture;
-  String _prewarmYtQuery = '';
-  Future<String?>? _prewarmYtUrlFuture;
 
   // Pre-download / pre-caching track berikutnya (30 detik sebelum lagu selesai)
   String _precachedTrackQuery = '';
@@ -711,32 +709,38 @@ class SpotifyIslandController extends ChangeNotifier {
   ) async {
     StreamManifest? manifest;
     try {
-      // Prioritas 1: androidVr & ios (client resmi terbaru youtube_explode_dart 3.1.0)
+      // Prioritas 1: IOS_PRODUCER (HTTP 200 & unduh penuh ~2 detik)
       manifest = await yt.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
+            ytClients: [_iosProducerClient],
           )
-          .timeout(const Duration(seconds: 6));
-    } catch (_) {
+          .timeout(const Duration(seconds: 8));
+      debugPrint('[MUSIC_DBG] _pickBestM4aStream iosProducer OK for $videoId');
+    } catch (e1) {
+      debugPrint('[MUSIC_DBG] _pickBestM4aStream iosProducer FAIL for $videoId: $e1');
       try {
-        // Fallback 1: safari & tv
+        // Fallback 1: androidVr & ios
         manifest = await yt.videos.streamsClient
             .getManifest(
               videoId,
-              ytClients: [YoutubeApiClient.safari, YoutubeApiClient.tv],
+              ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
             )
-            .timeout(const Duration(seconds: 5));
-      } catch (_) {
+            .timeout(const Duration(seconds: 6));
+        debugPrint('[MUSIC_DBG] _pickBestM4aStream androidVr/ios OK for $videoId');
+      } catch (e2) {
+        debugPrint('[MUSIC_DBG] _pickBestM4aStream androidVr/ios FAIL for $videoId: $e2');
         try {
-          // Fallback 2: IOS_PRODUCER
+          // Fallback 2: tv
           manifest = await yt.videos.streamsClient
               .getManifest(
                 videoId,
-                ytClients: [_iosProducerClient],
+                ytClients: [YoutubeApiClient.tv],
               )
-              .timeout(const Duration(seconds: 4));
-        } catch (_) {
+              .timeout(const Duration(seconds: 5));
+          debugPrint('[MUSIC_DBG] _pickBestM4aStream tv OK for $videoId');
+        } catch (e3) {
+          debugPrint('[MUSIC_DBG] _pickBestM4aStream tv FAIL for $videoId: $e3');
           manifest = null;
         }
       }
@@ -761,38 +765,11 @@ class SpotifyIslandController extends ChangeNotifier {
         : manifest.audioOnly.withHighestBitrate();
   }
 
-  /// Putar URL dan verifikasi benar-benar masuk state `playing` dalam [timeout].
-  /// Jika MediaPlayer Android macet/403 (mis. googlevideo tanpa header), stop & kembalikan `false`
-  /// agar langsung lanjut ke unduhan chunked YoutubeExplode dalam <5 detik.
-  /// Timeout dinaikkan ke 8 detik agar buffering jaringan mobile tidak salah dianggap gagal.
-  Future<bool> _playUrlAndVerifyStarted(
-    String url, {
-    required int sessionToken,
-    Duration timeout = const Duration(seconds: 8),
-  }) async {
-    try {
-      await _audioPlayer.setVolume(0.92);
-      await _audioPlayer.play(UrlSource(url));
-      final deadline = DateTime.now().add(timeout);
-      while (DateTime.now().isBefore(deadline)) {
-        if (sessionToken != _playSessionToken || !_isVisible || _isClosing) {
-          return false;
-        }
-        if (_isPlaying) return true;
-        await Future<void>.delayed(const Duration(milliseconds: 120));
-      }
-      if (_isPlaying) return true;
-      await _audioPlayer.stop();
-    } catch (_) {}
-    return false;
-  }
-
-  /// Pre-resolve metadata stream audio + URL YoutubeExplode secara paralel saat asisten berbicara.
+  /// Pre-resolve metadata stream audio secara paralel saat asisten berbicara.
   Future<void> prewarmTrackStream(SpotifyTrackInfo track) async {
     final q = track.spotifyQuery.trim();
     if (q.isEmpty) return;
     _prewarmQuery = q;
-    _prewarmYtQuery = q;
     final metaFuture = () async {
       try {
         await LlmChatConfig.shared.load();
@@ -807,23 +784,6 @@ class SpotifyIslandController extends ChangeNotifier {
       return null;
     }();
     _prewarmFuture = metaFuture;
-
-    _prewarmYtUrlFuture = () async {
-      final data = await metaFuture;
-      final vid = (data?['yt_video_id'] as String?)?.trim() ?? '';
-      if (vid.isEmpty) return null;
-      final yt = YoutubeExplode();
-      try {
-        final streamInfo = await _pickBestM4aStream(yt, vid);
-        final u = streamInfo?.url.toString() ?? '';
-        return u.startsWith('http') ? u : null;
-      } catch (_) {
-        return null;
-      } finally {
-        yt.close();
-      }
-    }();
-
     await metaFuture;
   }
 
@@ -924,7 +884,10 @@ class SpotifyIslandController extends ChangeNotifier {
           notifyListeners();
         }
       }
-    } catch (_) {}
+      debugPrint('[MUSIC_DBG] meta: mode=$resolvedMode ytId=$resolvedYtVideoId dur=$resolvedDur url=$resolvedUrl');
+    } catch (e) {
+      debugPrint('[MUSIC_DBG] meta ERROR: $e');
+    }
 
     if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
 
@@ -992,53 +955,13 @@ class SpotifyIslandController extends ChangeNotifier {
         );
         notifyListeners();
       }
-      bool prewarmUrlFailed = false;
-      if (_prewarmYtQuery == track.spotifyQuery.trim() && _prewarmYtUrlFuture != null) {
-        try {
-          final prewarmedUrl = await _prewarmYtUrlFuture;
-          if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
-          if (prewarmedUrl != null && prewarmedUrl.startsWith('http')) {
-            if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
-              _durationSec = resolvedDur.toDouble();
-              notifyListeners();
-            }
-            final started = await _playUrlAndVerifyStarted(
-              prewarmedUrl,
-              sessionToken: sessionToken,
-              timeout: const Duration(seconds: 7),
-            );
-            if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
-            if (started) return;
-            prewarmUrlFailed = true;
-          }
-        } catch (_) {
-          if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
-        }
-      }
-
       final yt = YoutubeExplode();
       try {
         final audioStream = await _pickBestM4aStream(yt, resolvedYtVideoId);
         if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
         if (audioStream != null) {
-          final ytAudioUrl = audioStream.url.toString();
-          // 1) Utama: putar langsung via UrlSource (lewati jika prewarmedUrl baru saja gagal)
-          if (!prewarmUrlFailed && ytAudioUrl.startsWith('http')) {
-            if (resolvedDur > 60 && (_durationSec - resolvedDur).abs() >= 2) {
-              _durationSec = resolvedDur.toDouble();
-              notifyListeners();
-            }
-            final started = await _playUrlAndVerifyStarted(
-              ytAudioUrl,
-              sessionToken: sessionToken,
-              timeout: const Duration(seconds: 7),
-            );
-            if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
-            if (started) return;
-          }
-
-          // 2) Fast direct chunk download via streamsClient.get(audioStream)
-          // Unduh penuh lalu tutup file sebelum memutar agar MediaPlayer Android tidak error pada M4A setengah jadi.
+          // Langsung unduh penuh via streamsClient.get(audioStream) (~2 detik) dan putar lewat DeviceFileSource
+          // agar tidak membuang 7-14 detik di UrlSource tanpa header IOS_PRODUCER.
           try {
             final dir = await getTemporaryDirectory();
             final nextFile = File('${dir.path}/buddy_track_$sessionToken.m4a');
@@ -1072,17 +995,21 @@ class SpotifyIslandController extends ChangeNotifier {
                 _durationSec = resolvedDur.toDouble();
                 notifyListeners();
               }
+              debugPrint('[MUSIC_DBG] downloaded ${nextFile.lengthSync()} bytes -> playing DeviceFileSource');
               await _audioPlayer.setVolume(0.92);
               await _audioPlayer.play(DeviceFileSource(nextFile.path));
               return;
             } else {
+              debugPrint('[MUSIC_DBG] downloaded file too small or missing');
               unawaited(nextFile.delete().catchError((_) => nextFile));
             }
-          } catch (_) {
+          } catch (e) {
+            debugPrint('[MUSIC_DBG] download/play ERROR: $e');
             if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
           }
         }
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[MUSIC_DBG] YoutubeExplode outer ERROR: $e');
         if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
       } finally {
         yt.close();
@@ -1092,6 +1019,7 @@ class SpotifyIslandController extends ChangeNotifier {
     // ── LANGKAH 3: Fallback ke preview 30 detik resmi jika semua upaya di atas gagal
     // Hal ini mencegah aplikasi stuck / muter-muter tanpa suara jika terjadi blokir total.
     if (sessionToken != _playSessionToken || !_isVisible || _isClosing) return;
+    debugPrint('[MUSIC_DBG] FALLBACK TO 30s PREVIEW: ${track.previewUrl}');
     if (track.previewUrl.isNotEmpty) {
       try {
         _durationSec = 30.0;
