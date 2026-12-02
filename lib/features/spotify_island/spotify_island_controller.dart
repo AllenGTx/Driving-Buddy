@@ -226,7 +226,7 @@ class SpotifyIslandController extends ChangeNotifier {
       _currentTimeSec = 0.0;
       notifyListeners();
       // Otomatis putar lagu berikutnya di antrean hanya jika lagu benar-benar sudah diputar
-      if (playedLongEnough && !_isSeeking && _isVisible && !_isClosing && _playlist.length > 1) {
+      if (playedLongEnough && !_isSeeking && _isVisible && !_isClosing) {
         unawaited(skipNext());
       }
     });
@@ -594,11 +594,34 @@ class SpotifyIslandController extends ChangeNotifier {
     // Jika sisa durasi <= 30 detik (dan lagu sudah jalan minimal 15 detik)
     final remainingSec = _durationSec - _currentTimeSec;
     if (remainingSec <= 30.0 && _currentTimeSec >= 15.0) {
+      if (_playlist.length <= 1) {
+        if (_lastPrecachedTrackIndex != -2 && !_isPrecachingNextTrack) {
+          _lastPrecachedTrackIndex = -2;
+          unawaited(_precacheRecommendedNext());
+        }
+        return;
+      }
       final nextIdx = (_playlistIndex + 1) % _playlist.length;
       if (nextIdx != _playlistIndex && nextIdx != _lastPrecachedTrackIndex && !_isPrecachingNextTrack) {
         final nextTrack = _playlist[nextIdx];
         unawaited(_precacheNextTrack(nextTrack, nextIdx));
       }
+    }
+  }
+
+  Future<void> _precacheRecommendedNext() async {
+    final currentTitle = _track.title.trim().toLowerCase();
+    final moreQuery = _track.artist.trim().isNotEmpty
+        ? '${_track.artist} popular songs'
+        : '${_track.title} official';
+    await fetchTrackMetadata(moreQuery);
+    if (_playlist.isEmpty) return;
+    final diffIdx = _playlist.indexWhere(
+      (t) => t.title.trim().toLowerCase() != currentTitle,
+    );
+    final nextIdx = diffIdx >= 0 ? diffIdx : 0;
+    if (nextIdx < _playlist.length) {
+      await _precacheNextTrack(_playlist[nextIdx], nextIdx);
     }
   }
 

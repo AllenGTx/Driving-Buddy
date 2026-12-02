@@ -189,6 +189,18 @@ class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
                     textPrimary: textPrimary,
                     textSec: textSec,
                   ),
+                  const SizedBox(height: 12),
+                  _buildGuideStep(
+                    numLabel: '4',
+                    title: isEn
+                        ? 'Play Your Favorite Songs'
+                        : 'Putar Lagu Favoritmu',
+                    desc: isEn
+                        ? 'Just say "Play [song title] by [artist]" (e.g., "Play Lantas by Juicy Luicy"). The music will appear in the Dynamic Island at the top.'
+                        : 'Cukup ucapkan "Putar lagu [judul] oleh [penyanyi]" (contoh: "Putar lagu Lantas oleh Juicy Luicy"). Lagu akan langsung tampil di Dynamic Island.',
+                    textPrimary: textPrimary,
+                    textSec: textSec,
+                  ),
                   const SizedBox(height: 20),
                   Text(
                     isEn ? 'Choose Your Buddy' : 'Pilih Suara Buddy Kamu',

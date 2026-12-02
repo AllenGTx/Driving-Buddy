@@ -1432,53 +1432,101 @@ class MonitorScreenState extends State<MonitorScreen> with WidgetsBindingObserve
                       ),
                     ),
 
-                    // Center Viewport: Letterboxed Black Background dengan Kamera Proporsional
+                    // Center Viewport: Letterboxed Black Background dengan Kamera Proporsional + Floating Mic Button
                     Expanded(
-                      child: Container(
-                        color: Colors.black, // Letterbox bars atas/bawah
-                        alignment: Alignment.center,
-                        child: FittedBox(
-                          fit: BoxFit.contain,
-                          child: SizedBox(
-                            width:
-                                _cameraController!.value.previewSize?.height
-                                    .toDouble() ??
-                                360,
-                            height:
-                                _cameraController!.value.previewSize?.width
-                                    .toDouble() ??
-                                480,
-                            child: _isNightVisionEnabled
-                                ? ColorFiltered(
-                                    colorFilter: const ColorFilter.matrix(
-                                      <double>[
-                                        0.45,
-                                        0.65,
-                                        0.15,
-                                        0,
-                                        45,
-                                        0.35,
-                                        1.35,
-                                        0.25,
-                                        0,
-                                        70,
-                                        0.15,
-                                        0.45,
-                                        0.55,
-                                        0,
-                                        35,
-                                        0,
-                                        0,
-                                        0,
-                                        1,
-                                        0,
-                                      ],
-                                    ),
-                                    child: CameraPreview(_cameraController!),
-                                  )
-                                : CameraPreview(_cameraController!),
+                      child: Stack(
+                        children: [
+                          Container(
+                            color: Colors.black, // Letterbox bars atas/bawah
+                            alignment: Alignment.center,
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: SizedBox(
+                                width:
+                                    _cameraController!.value.previewSize?.height
+                                        .toDouble() ??
+                                    360,
+                                height:
+                                    _cameraController!.value.previewSize?.width
+                                        .toDouble() ??
+                                    480,
+                                child: _isNightVisionEnabled
+                                    ? ColorFiltered(
+                                        colorFilter: const ColorFilter.matrix(
+                                          <double>[
+                                            0.45,
+                                            0.65,
+                                            0.15,
+                                            0,
+                                            45,
+                                            0.35,
+                                            1.35,
+                                            0.25,
+                                            0,
+                                            70,
+                                            0.15,
+                                            0.45,
+                                            0.55,
+                                            0,
+                                            35,
+                                            0,
+                                            0,
+                                            0,
+                                            1,
+                                            0,
+                                          ],
+                                        ),
+                                        child: CameraPreview(_cameraController!),
+                                      )
+                                    : CameraPreview(_cameraController!),
+                              ),
+                            ),
                           ),
-                        ),
+                          Positioned(
+                            right: 16,
+                            bottom: 16,
+                            child: Listener(
+                              onPointerDown: (_) {
+                                HapticFeedback.lightImpact();
+                                _voiceBuddy.onPushToTalkDown();
+                              },
+                              onPointerUp: (_) => _voiceBuddy.onPushToTalkUp(),
+                              onPointerCancel: (_) =>
+                                  _voiceBuddy.onPushToTalkUp(),
+                              child: Semantics(
+                                button: true,
+                                label: LanguageService.instance.isEnglish
+                                    ? 'Talk to ${_voiceBuddy.activeNickname}'
+                                    : 'Bicara ke ${_voiceBuddy.activeNickname}',
+                                child: Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF26B1D),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.24),
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFFF26B1D)
+                                            .withValues(alpha: 0.42),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.mic_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
 
