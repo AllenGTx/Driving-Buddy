@@ -86,9 +86,11 @@ class _BuddyControlBarState extends State<BuddyControlBar> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      isEn ? 'Voice Buddy ($nick)' : 'Asisten Suara ($nick)',
+                      isEn ? 'Voice Buddy ($nick)' : 'Asisten ($nick)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: enabled
                             ? Colors.white
@@ -101,11 +103,9 @@ class _BuddyControlBarState extends State<BuddyControlBar> {
                     Text(
                       enabled
                           ? (isEn
-                                ? 'Standby · Say "$nick" or "Hey $nick"'
-                                : 'Siaga · Panggil "$nick" atau "Hei $nick"')
-                          : (isEn
-                                ? 'Off · Turn on for hands-free buddy'
-                                : 'Mati · Nyalakan untuk teman bicara'),
+                                ? 'Standby · "$nick"'
+                                : 'Siaga · "$nick"')
+                          : (isEn ? 'Off' : 'Mati'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

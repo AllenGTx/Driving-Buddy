@@ -120,7 +120,7 @@ class PitstopView {
       case NearbyStatus.gpsOff:
         return PitstopView(
           label: label,
-          title: 'GPS belum menyala',
+          title: 'GPS Nonaktif',
           subtitle: 'Nyalakan lokasi di HP untuk mencari $what',
           icon: Icons.location_off_rounded,
           action: PitstopAction.requestPermission,

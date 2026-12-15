@@ -55,6 +55,10 @@ flutter:
     - assets/images/meme_tidur.png
     - assets/images/LOGOAPP.png
     - assets/images/DrivingBuddyLogo.png
+    - assets/images/hero_1.jpg
+    - assets/images/hero_2.jpg
+    - assets/images/hero_3.jpg
+    - assets/images/hero_4.png
     - assets/images/DrivingBuddyLogo_white.png
     - assets/images/DrivingBuddyLogo_tight.png
     - assets/images/DrivingBuddyLogo_white_tight.png

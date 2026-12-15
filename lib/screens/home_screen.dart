@@ -70,9 +70,21 @@ class _CockpitScreenState extends State<CockpitScreen>
   bool _isPreviewReady = false;
   bool _faceDetected = false;
   String _previewStatus = LanguageService.instance.isEnglish
-      ? 'Camera preview off • Tap toggle to enable'
-      : 'Pratinjau kamera mati • Ketuk tombol untuk aktifkan';
+      ? 'Camera off'
+      : 'Kamera mati';
   bool _isCameraExpanded = false;
+  bool _isTelemetryExpanded = false;
+
+  // Hero Carousel
+  late final PageController _heroPageController;
+  Timer? _heroTimer;
+  int _heroPage = 0;
+  static const List<String> _heroImages = [
+    'assets/images/hero_1.jpg',
+    'assets/images/hero_2.jpg',
+    'assets/images/hero_3.jpg',
+    'assets/images/hero_4.png',
+  ];
 
   @override
   void initState() {
@@ -93,6 +105,16 @@ class _CockpitScreenState extends State<CockpitScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
+    _heroPageController = PageController();
+    _heroTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted || !_heroPageController.hasClients) return;
+      final next = (_heroPage + 1) % _heroImages.length;
+      _heroPageController.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    });
     _gaugeAnimation = CurvedAnimation(
       parent: _animController,
       curve: Curves.easeOutCubic,
@@ -132,8 +154,8 @@ class _CockpitScreenState extends State<CockpitScreen>
                     ? 'Camera standby'
                     : 'Kamera siaga')
               : (LanguageService.instance.isEnglish
-                    ? 'Camera preview off • Tap toggle to enable'
-                    : 'Pratinjau kamera mati • Ketuk tombol untuk aktifkan');
+                    ? 'Camera off'
+                    : 'Kamera mati');
         });
       }
     }
@@ -142,6 +164,8 @@ class _CockpitScreenState extends State<CockpitScreen>
   @override
   void dispose() {
     AccountConfig.nameNotifier.removeListener(_onProfileNameChanged);
+    _heroTimer?.cancel();
+    _heroPageController.dispose();
     _animController.dispose();
     _sessionsSub?.cancel();
     _previewCamera?.dispose();
@@ -172,8 +196,8 @@ class _CockpitScreenState extends State<CockpitScreen>
           _isPreviewReady = false;
           _faceDetected = false;
           _previewStatus = LanguageService.instance.isEnglish
-              ? 'Camera preview off • Tap toggle to enable'
-              : 'Pratinjau kamera mati • Ketuk tombol untuk aktifkan';
+              ? 'Camera off'
+              : 'Kamera mati';
         });
       }
     }
@@ -420,6 +444,8 @@ class _CockpitScreenState extends State<CockpitScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _buildHeroIntroBanner(),
+                    const SizedBox(height: 14),
                     _buildDriverGreetingBar(),
                     const SizedBox(height: 16),
                     _buildGuardianMeshLaunchCard(context),
@@ -446,6 +472,87 @@ class _CockpitScreenState extends State<CockpitScreen>
   // ──────────────────────────────────────────────────────────────────────────
   // 1. DRIVER GREETING & LIVE STATUS BAR
   // ──────────────────────────────────────────────────────────────────────────
+  Widget _buildHeroIntroBanner() {
+    final isDark = ThemeService.instance.isDarkMode;
+    final isEn = LanguageService.instance.isEnglish;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            height: 130,
+            width: double.infinity,
+            child: Stack(
+              children: [
+                PageView.builder(
+                  controller: _heroPageController,
+                  itemCount: _heroImages.length,
+                  onPageChanged: (i) => setState(() => _heroPage = i),
+                  itemBuilder: (_, i) => Image.asset(
+                    _heroImages[i],
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                  ),
+                ),
+                Positioned(
+                  bottom: 8,
+                  left: 0,
+                  right: 0,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(
+                      _heroImages.length,
+                      (i) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: _heroPage == i ? 16 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: _heroPage == i
+                              ? const Color(0xFFF26B1D)
+                              : Colors.white.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Driving Buddy',
+          textAlign: TextAlign.left,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w900,
+            color: isDark
+                ? AppColors.darkTextPrimary
+                : const Color(0xFF0F172A),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          isEn
+              ? 'Real-time drowsiness & microsleep detection for safer drives.'
+              : 'Deteksi kantuk & microsleep real-time untuk perjalanan lebih aman.',
+          textAlign: TextAlign.left,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            height: 1.35,
+            color: isDark
+                ? AppColors.darkTextSecondary
+                : const Color(0xFF475569),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildDriverGreetingBar() {
     final isDark = ThemeService.instance.isDarkMode;
     final initial = _driverName.trim().isNotEmpty
@@ -1381,46 +1488,62 @@ class _CockpitScreenState extends State<CockpitScreen>
               ),
               const SizedBox(height: 12),
 
-              // Rata-rata Riwayat Berkendara (Historical Averages)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.darkCardBgSoft.withValues(alpha: 0.5)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isDark
-                        ? AppColors.darkCardBorder
-                        : const Color(0xFFECEEF2),
-                  ),
+              // Rata-rata Riwayat Berkendara (Collapsible for glanceable UI)
+              GestureDetector(
+                onTap: () => setState(
+                  () => _isTelemetryExpanded = !_isTelemetryExpanded,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.analytics_outlined,
-                          size: 13,
-                          color: Color(0xFFF26B1D),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          LanguageService.instance.s.historicalAverages,
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkCardBgSoft.withValues(alpha: 0.5)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark
+                          ? AppColors.darkCardBorder
+                          : const Color(0xFFECEEF2),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.analytics_outlined,
+                            size: 13,
+                            color: Color(0xFFF26B1D),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              LanguageService.instance.s.historicalAverages,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : const Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            _isTelemetryExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 16,
                             color: isDark
                                 ? AppColors.darkTextSecondary
-                                : const Color(0xFF475569),
+                                : const Color(0xFF64748B),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
+                        ],
+                      ),
+                      if (_isTelemetryExpanded) ...[
+                        const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
@@ -1487,8 +1610,8 @@ class _CockpitScreenState extends State<CockpitScreen>
                         Expanded(
                           child: _buildAvgSubItem(
                             label: LanguageService.instance.isEnglish
-                                ? 'AVG HEAD TILT'
-                                : 'AVG KEMIRINGAN',
+                                ? 'HEAD TILT'
+                                : 'KEMIRINGAN',
                             value: '${_avgHeadTiltHistory.toStringAsFixed(1)}°',
                             icon: Icons.screen_rotation_rounded,
                             isDark: isDark,
@@ -1496,7 +1619,9 @@ class _CockpitScreenState extends State<CockpitScreen>
                         ),
                       ],
                     ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -2211,4 +2336,92 @@ class _RouteSparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RouteSparklinePainter old) => old.color != color;
+}
+
+class _DrowsyDriverCarPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final orangePaint = Paint()..color = const Color(0xFFF26B1D);
+    final darkOrangePaint = Paint()..color = const Color(0xFFD9531E);
+    final windshieldPaint = Paint()..color = const Color(0xFF0F172A);
+    final personPaint = Paint()..color = const Color(0xFFFFEDD5);
+    final headlightPaint = Paint()..color = const Color(0xFFFDE68A);
+
+    void drawZ(String text, Offset pos, double fontSize, double opacity) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: const Color(0xFFFDBA74).withValues(alpha: opacity),
+            fontSize: fontSize,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, pos);
+    }
+
+    drawZ('Z', Offset(w * 0.56, 0), 12, 0.95);
+    drawZ('z', Offset(w * 0.70, 5), 10, 0.75);
+    drawZ('z', Offset(w * 0.81, 10), 8, 0.55);
+
+    final cabinRect = RRect.fromRectAndCorners(
+      Rect.fromLTWH(w * 0.22, h * 0.26, w * 0.56, h * 0.30),
+      topLeft: const Radius.circular(10),
+      topRight: const Radius.circular(10),
+    );
+    canvas.drawRRect(cabinRect, orangePaint);
+
+    final windshieldRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.27, h * 0.31, w * 0.46, h * 0.22),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(windshieldRect, windshieldPaint);
+
+    canvas.drawCircle(Offset(w * 0.50, h * 0.40), 5.2, personPaint);
+    final shoulders = RRect.fromRectAndCorners(
+      Rect.fromLTWH(w * 0.39, h * 0.46, w * 0.22, h * 0.07),
+      topLeft: const Radius.circular(6),
+      topRight: const Radius.circular(6),
+    );
+    canvas.drawRRect(shoulders, personPaint);
+
+    final bodyRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.14, h * 0.52, w * 0.72, h * 0.28),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(bodyRect, orangePaint);
+
+    canvas.drawCircle(Offset(w * 0.24, h * 0.65), 3.6, headlightPaint);
+    canvas.drawCircle(Offset(w * 0.76, h * 0.65), 3.6, headlightPaint);
+
+    final grilleRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.38, h * 0.63, w * 0.24, h * 0.08),
+      const Radius.circular(3),
+    );
+    canvas.drawRRect(grilleRect, darkOrangePaint);
+
+    final wheelPaint = Paint()..color = const Color(0xFF1E293B);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.18, h * 0.77, w * 0.14, h * 0.14),
+        const Radius.circular(3),
+      ),
+      wheelPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.68, h * 0.77, w * 0.14, h * 0.14),
+        const Radius.circular(3),
+      ),
+      wheelPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

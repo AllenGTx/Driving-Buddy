@@ -27,6 +27,8 @@ class _SpotifyConnectCardState extends State<SpotifyConnectCard> {
     _spotify.init();
   }
 
+  bool _showGuide = false;
+
   Future<void> _handleToggleConnect() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -302,45 +304,53 @@ class _SpotifyConnectCardState extends State<SpotifyConnectCard> {
               ),
               const SizedBox(height: 12),
 
-              // ── Baris info: Premium badge + cara pakai + Free tier notice
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB).withValues(alpha: isDark ? 0.06 : 0.80),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFFF59E0B).withValues(alpha: isDark ? 0.30 : 0.25),
+              // ── Baris info: Premium badge + cara pakai + Free tier notice (Collapsible)
+              GestureDetector(
+                onTap: () => setState(() => _showGuide = !_showGuide),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB).withValues(alpha: isDark ? 0.06 : 0.80),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B).withValues(alpha: isDark ? 0.30 : 0.25),
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 14,
-                          color: Color(0xFFD97706),
-                        ),
-                        const SizedBox(width: 5),
-                        // Flexible agar teks tidak nembus batas card
-                        Flexible(
-                          child: Text(
-                            isEn
-                                ? 'Recommended: Spotify Premium for best experience'
-                                : 'Disarankan: Spotify Premium untuk pengalaman terbaik',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFFD97706),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.workspace_premium_rounded,
+                            size: 14,
+                            color: Color(0xFFD97706),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              isEn
+                                  ? 'Spotify Guide (Premium recommended)'
+                                  : 'Panduan Spotify (Disarankan Premium)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFD97706),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Icon(
+                            _showGuide
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: const Color(0xFFD97706),
+                          ),
+                        ],
+                      ),
+                      if (_showGuide) ...[
                     const SizedBox(height: 6),
                     _InfoRow(
                       icon: Icons.mic_rounded,
@@ -366,9 +376,11 @@ class _SpotifyConnectCardState extends State<SpotifyConnectCard> {
                           : 'Spotify Free: mode "via Spotify" hanya melanjutkan antrean/radio terakhir yang aktif — request lagu spesifik membutuhkan Premium',
                       isDark: isDark,
                     ),
+                      ],
                   ],
                 ),
               ),
+            ),
 
               if (!installed || !connected) ...[
                 const SizedBox(height: 10),
