@@ -41,6 +41,47 @@
 
 6. **Rekomendasi Pitstop & Tempat Istirahat Terdekat**
    - Menemukan SPBU, Rest Area, minimarket, dan kafe terdekat menggunakan integrasi OpenStreetMap / Google Maps.
+   - Data tempat terverifikasi tersimpan offline di aplikasi (koridor Jawa Barat bagian timur hingga Solo/Yogyakarta), lalu dilengkapi data live OpenStreetMap (Overpass) bila ada internet.
+   - Kartu rekomendasi tampil selama berkendara; saat alarm kantuk berbunyi, aplikasi langsung mencari tempat berhenti terdekat. Satu ketukan membuka navigasi Google Maps ke tempat tersebut.
+
+7. **Asisten Suara AI "Buddy" (Hands-Free)**
+   - Dipanggil dengan *wake word* yang dikenali offline di HP (Sherpa-ONNX), misalnya *"Hey John"*, *"Hey Jane"*, atau *"Hey Rina"*, sesuai persona suara yang dipilih.
+   - Perintah suara diubah menjadi teks (Groq Whisper lewat server, dengan cadangan speech-to-text bawaan HP), dijawab oleh LLM, lalu dibacakan kembali (text-to-speech).
+   - Pengemudi bisa mengobrol supaya tetap terjaga atau meminta musik tanpa menyentuh layar.
+
+8. **Musik Selama Perjalanan**
+   - Lagu bisa diminta lewat suara ke Buddy dan diputar di pemutar mini pada layar berkendara.
+
+9. **Mode Optimasi Baterai (ECO)**
+   - Menurunkan beban komputasi AI kamera (~10 FPS) agar HP lebih hemat daya dan tidak cepat panas di perjalanan jauh, tanpa mengurangi akurasi GPS dan deteksi keselamatan.
+
+---
+
+## 📸 Tampilan Aplikasi
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-welcome.png" width="200" alt="Halaman Selamat Datang"><br><b>Selamat Datang</b></td>
+    <td align="center"><img src="docs/screenshots/02-login.png" width="200" alt="Halaman Masuk"><br><b>Masuk / Daftar</b></td>
+    <td align="center"><img src="docs/screenshots/03-beranda.png" width="200" alt="Beranda"><br><b>Beranda</b></td>
+    <td align="center"><img src="docs/screenshots/04-berkendara.png" width="200" alt="Mode Berkendara"><br><b>Mode Berkendara</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/05-riwayat.png" width="200" alt="Riwayat Perjalanan"><br><b>Riwayat</b></td>
+    <td align="center"><img src="docs/screenshots/06-kartu-berkendara.png" width="200" alt="Kartu Berkendara"><br><b>Kartu Berkendara</b></td>
+    <td align="center"><img src="docs/screenshots/07-pengaturan.png" width="200" alt="Pengaturan"><br><b>Pengaturan</b></td>
+    <td align="center"><img src="docs/screenshots/08-peringatan.png" width="200" alt="Peringatan Microsleep dan Rekomendasi Rest Area"><br><b>Peringatan &amp; Rest Area</b></td>
+  </tr>
+</table>
+
+---
+
+## 🏗️ Arsitektur Singkat
+
+- **Aplikasi mobile (Flutter):** deteksi kantuk ML Kit Face Mesh, alarm, wake word, dan data offline tempat istirahat berjalan langsung di HP.
+- **Firebase:** autentikasi pengguna, Firestore untuk riwayat perjalanan, dan Storage.
+- **Server `llm_chat` (FastAPI, Python):** endpoint `/chat`, `/stt`, `/tts`, dan `/music`, di-deploy di Hugging Face Space (`Dockerfile.hf`). API key LLM hanya disimpan di environment server, tidak pernah ada di aplikasi.
+- **Layanan pihak ketiga:** OpenStreetMap (Overpass) untuk tempat istirahat, Google Maps untuk navigasi, Fonnte untuk WhatsApp SOS.
 
 ---
 
@@ -124,12 +165,21 @@ Aplikasi memerlukan beberapa izin sistem Android agar fitur bekerja optimal:
 - **Kamera (`android.permission.CAMERA`):** Untuk sensor pendeteksi wajah AI real-time.
 - **Lokasi (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`):** Untuk telemetri kecepatan GPS, rute peta, dan pencarian tempat istirahat terdekat.
 - **Penyimpanan / Berkas Audio:** Untuk memilih audio peringatan kustom.
-- **Internet (`android.permission.INTERNET`):** Untuk pengiriman sinyal darurat SOS otomatis, peta, dan sinkronisasi cloud.
+- **Mikrofon (`android.permission.RECORD_AUDIO`):** Untuk wake word dan perintah suara ke Asisten Buddy.
+- **Notifikasi (`POST_NOTIFICATIONS`):** Untuk peringatan dan pemutar musik saat aplikasi berjalan di latar belakang.
+- **Internet (`android.permission.INTERNET`):** Untuk pengiriman sinyal darurat SOS otomatis, peta, asisten suara AI, dan sinkronisasi cloud.
 
 ---
 
 ## 📄 Lisensi & Kontributor
 
 Dikembangkan dengan dedikasi untuk keselamatan berkendara di Indonesia.  
-- **Pengembang:** [AllenGTx](https://github.com/AllenGTx) & [Vodyanitsa1](https://github.com/Vodyanitsa1)
+Proyek Capstone Mobile and Game Development, BINUS University (Kelompok 5).
+
+| Nama | Peran | GitHub |
+|---|---|---|
+| Lawrence Nathaniel | Fullstack Developer | [AllenGTx](https://github.com/AllenGTx) |
+| Jeremy Nicholas Ethlan Lugito | Frontend Developer | [Vodyanitsa1](https://github.com/Vodyanitsa1) |
+| I Gede Aryaputra Maheswara | Quality Assurance | [A-san-spec](https://github.com/A-san-spec) |
+| Pande Gde Bramastha Narendra Kusuma Suyitna | Backend Developer | [bramest1654](https://github.com/bramest1654) |
  
