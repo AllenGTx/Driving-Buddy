@@ -117,6 +117,7 @@ class MonitorScreenState extends State<MonitorScreen> with WidgetsBindingObserve
   double _currentSpeedKmh = 0.0;
   double _topSpeedKmh = 0.0;
   bool _showCameraModal = false;
+  bool _isModalMicPressed = false;
   final List<double> _sessionEarSamples = [];
   final List<double> _sessionMarSamples = [];
   final List<double> _sessionTiltSamples = [];
@@ -1333,6 +1334,9 @@ class MonitorScreenState extends State<MonitorScreen> with WidgetsBindingObserve
   // FLOATING CAMERA POP-UP MODAL (3/4 Screen Window dengan Efek Bokeh)
   // ──────────────────────────────────────────────────────────────────────────
   Widget _buildCameraFocusModal() {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    const easeOutCurve = Cubic(0.23, 1, 0.32, 1);
+
     return Positioned.fill(
       child: Stack(
         children: [
@@ -1341,252 +1345,324 @@ class MonitorScreenState extends State<MonitorScreen> with WidgetsBindingObserve
             child: BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
               child: GestureDetector(
-                onTap: () => setState(() => _showCameraModal = false),
+                onTap: () => setState(() {
+                  _isModalMicPressed = false;
+                  _showCameraModal = false;
+                }),
                 child: Container(color: Colors.black.withValues(alpha: 0.72)),
               ),
             ),
           ),
 
-          // 2. Centered Floating Window (~75% Tinggi Layar)
+          // 2. Centered Floating Window (~75% Tinggi Layar) — Scale-in dari 0.95 (never 0)
           Center(
-            child: Container(
-              width: MediaQuery.of(context).size.width * 0.90,
-              height: MediaQuery.of(context).size.height * 0.74,
-              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 620),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFF26B1D), width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.85),
-                    blurRadius: 32,
-                    spreadRadius: 4,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: easeOutCurve,
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: Transform.scale(
+                  scale: reduceMotion ? 1.0 : 0.95 + (0.05 * value),
+                  child: child,
+                ),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18.5),
-                child: Column(
-                  children: [
-                    // Window Header Bar
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      color: const Color(0xFF1E293B),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF10B981),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                LanguageService.instance.isEnglish
-                                    ? 'Cabin Camera'
-                                    : 'Kamera Kabin',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: const Color(0xFF10B981)
-                                    .withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: const Text(
-                              'LIVE AI',
-                              style: TextStyle(
-                                color: Color(0xFF10B981),
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Center Viewport: Letterboxed Black Background dengan Kamera Proporsional + Floating Mic Button
-                    Expanded(
-                      child: Stack(
-                        children: [
-                          Container(
-                            color: Colors.black, // Letterbox bars atas/bawah
-                            alignment: Alignment.center,
-                            child: FittedBox(
-                              fit: BoxFit.contain,
-                              child: SizedBox(
-                                width:
-                                    _cameraController!.value.previewSize?.height
-                                        .toDouble() ??
-                                    360,
-                                height:
-                                    _cameraController!.value.previewSize?.width
-                                        .toDouble() ??
-                                    480,
-                                child: _isNightVisionEnabled
-                                    ? ColorFiltered(
-                                        colorFilter: const ColorFilter.matrix(
-                                          <double>[
-                                            0.45,
-                                            0.65,
-                                            0.15,
-                                            0,
-                                            45,
-                                            0.35,
-                                            1.35,
-                                            0.25,
-                                            0,
-                                            70,
-                                            0.15,
-                                            0.45,
-                                            0.55,
-                                            0,
-                                            35,
-                                            0,
-                                            0,
-                                            0,
-                                            1,
-                                            0,
-                                          ],
-                                        ),
-                                        child: CameraPreview(_cameraController!),
-                                      )
-                                    : CameraPreview(_cameraController!),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: 16,
-                            bottom: 16,
-                            child: Listener(
-                              onPointerDown: (_) {
-                                HapticFeedback.lightImpact();
-                                _voiceBuddy.onPushToTalkDown();
-                              },
-                              onPointerUp: (_) => _voiceBuddy.onPushToTalkUp(),
-                              onPointerCancel: (_) =>
-                                  _voiceBuddy.onPushToTalkUp(),
-                              child: Semantics(
-                                button: true,
-                                label: LanguageService.instance.isEnglish
-                                    ? 'Talk to ${_voiceBuddy.activeNickname}'
-                                    : 'Bicara ke ${_voiceBuddy.activeNickname}',
-                                child: Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF26B1D),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white.withValues(alpha: 0.24),
-                                      width: 1.5,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFFF26B1D)
-                                            .withValues(alpha: 0.42),
-                                        blurRadius: 16,
-                                        offset: const Offset(0, 6),
-                                      ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.mic_rounded,
-                                    color: Colors.white,
-                                    size: 26,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Window Footer Bar dengan Telemetri Wajah & Tombol Kembali
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      color: const Color(0xFF1E293B),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildPopupStatTag(
-                            'EAR',
-                            _result.ear > 0.05
-                                ? _result.ear.toStringAsFixed(2)
-                                : '0.28',
-                          ),
-                          _buildPopupStatTag(
-                            'MAR',
-                            _result.mar > 0.01
-                                ? _result.mar.toStringAsFixed(2)
-                                : '0.12',
-                          ),
-                          _buildPopupStatTag(
-                            'TILT',
-                            '${_result.rollAngle.abs().toStringAsFixed(1)}°',
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: () =>
-                                setState(() => _showCameraModal = false),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFF26B1D),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              minimumSize: const Size(0, 32),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.fullscreen_exit_rounded,
-                              size: 15,
-                            ),
-                            label: Text(
-                              LanguageService.instance.s.back,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+              child: Container(
+                width: MediaQuery.of(context).size.width * 0.90,
+                height: MediaQuery.of(context).size.height * 0.74,
+                constraints: const BoxConstraints(maxWidth: 420, maxHeight: 620),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFF26B1D), width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.85),
+                      blurRadius: 32,
+                      spreadRadius: 4,
+                      offset: const Offset(0, 10),
                     ),
                   ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18.5),
+                  child: Column(
+                    children: [
+                      // Window Header Bar
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        color: const Color(0xFF1E293B),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF10B981),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  LanguageService.instance.isEnglish
+                                      ? 'Cabin Camera'
+                                      : 'Kamera Kabin',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: const Color(0xFF10B981)
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: const Text(
+                                'LIVE AI',
+                                style: TextStyle(
+                                  color: Color(0xFF10B981),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Center Viewport: Full-bleed Camera Feed (BoxFit.cover) + Floating Mic Overlay
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned.fill(
+                              child: Container(
+                                color: Colors.black,
+                                child: ClipRect(
+                                  child: FittedBox(
+                                    fit: BoxFit.cover,
+                                    alignment: Alignment.center,
+                                    child: SizedBox(
+                                      width:
+                                          _cameraController!
+                                              .value
+                                              .previewSize
+                                              ?.height
+                                              .toDouble() ??
+                                          360,
+                                      height:
+                                          _cameraController!
+                                              .value
+                                              .previewSize
+                                              ?.width
+                                              .toDouble() ??
+                                          480,
+                                      child: _isNightVisionEnabled
+                                          ? ColorFiltered(
+                                              colorFilter:
+                                                  const ColorFilter.matrix(
+                                                <double>[
+                                                  0.45,
+                                                  0.65,
+                                                  0.15,
+                                                  0,
+                                                  45,
+                                                  0.35,
+                                                  1.35,
+                                                  0.25,
+                                                  0,
+                                                  70,
+                                                  0.15,
+                                                  0.45,
+                                                  0.55,
+                                                  0,
+                                                  35,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  1,
+                                                  0,
+                                                ],
+                                              ),
+                                              child: CameraPreview(
+                                                _cameraController!,
+                                              ),
+                                            )
+                                          : CameraPreview(_cameraController!),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 16,
+                              bottom: 16,
+                              child: Listener(
+                                onPointerDown: (_) {
+                                  setState(() => _isModalMicPressed = true);
+                                  HapticFeedback.lightImpact();
+                                  _voiceBuddy.onPushToTalkDown();
+                                },
+                                onPointerUp: (_) {
+                                  if (_isModalMicPressed) {
+                                    setState(() => _isModalMicPressed = false);
+                                  }
+                                  _voiceBuddy.onPushToTalkUp();
+                                },
+                                onPointerCancel: (_) {
+                                  if (_isModalMicPressed) {
+                                    setState(() => _isModalMicPressed = false);
+                                  }
+                                  _voiceBuddy.onPushToTalkUp();
+                                },
+                                child: AnimatedScale(
+                                  scale: _isModalMicPressed ? 0.94 : 1.0,
+                                  duration: reduceMotion
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 140),
+                                  curve: easeOutCurve,
+                                  child: Semantics(
+                                    button: true,
+                                    label: LanguageService.instance.isEnglish
+                                        ? 'Talk to ${_voiceBuddy.activeNickname}'
+                                        : 'Bicara ke ${_voiceBuddy.activeNickname}',
+                                    child: AnimatedContainer(
+                                      duration: reduceMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 140),
+                                      curve: Curves.easeOut,
+                                      width: 56,
+                                      height: 56,
+                                      decoration: BoxDecoration(
+                                        color: _isModalMicPressed
+                                            ? const Color(0xFFD95A12)
+                                            : const Color(0xFFF26B1D),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white.withValues(
+                                            alpha: _isModalMicPressed
+                                                ? 0.55
+                                                : 0.28,
+                                          ),
+                                          width: 1.5,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.45,
+                                            ),
+                                            blurRadius: 14,
+                                            offset: const Offset(0, 6),
+                                          ),
+                                          BoxShadow(
+                                            color: const Color(0xFFF26B1D)
+                                                .withValues(
+                                                  alpha: _isModalMicPressed
+                                                      ? 0.60
+                                                      : 0.38,
+                                                ),
+                                            blurRadius:
+                                                _isModalMicPressed ? 20 : 14,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.mic_rounded,
+                                        color: Colors.white,
+                                        size: 26,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Window Footer Bar dengan Telemetri Wajah & Tombol Kembali
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        color: const Color(0xFF1E293B),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _buildPopupStatTag(
+                              'EAR',
+                              _result.ear > 0.05
+                                  ? _result.ear.toStringAsFixed(2)
+                                  : '0.28',
+                            ),
+                            _buildPopupStatTag(
+                              'MAR',
+                              _result.mar > 0.01
+                                  ? _result.mar.toStringAsFixed(2)
+                                  : '0.12',
+                            ),
+                            _buildPopupStatTag(
+                              'TILT',
+                              '${_result.rollAngle.abs().toStringAsFixed(1)}°',
+                            ),
+                            ElevatedButton.icon(
+                              onPressed: () => setState(() {
+                                _isModalMicPressed = false;
+                                _showCameraModal = false;
+                              }),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFF26B1D),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                minimumSize: const Size(0, 32),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.fullscreen_exit_rounded,
+                                size: 15,
+                              ),
+                              label: Text(
+                                LanguageService.instance.s.back,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1616,6 +1692,7 @@ class MonitorScreenState extends State<MonitorScreen> with WidgetsBindingObserve
             fontSize: 13,
             fontWeight: FontWeight.w900,
             color: Colors.white,
+            fontFeatures: [ui.FontFeature.tabularFigures()],
           ),
         ),
       ],
