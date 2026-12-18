@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -143,6 +146,55 @@ class AccountConfig {
       googlePhotoNotifier.value = p;
     }
     return p;
+  }
+
+  /// Single source of truth untuk foto profil di App Bar & Settings.
+  /// Memvalidasi bahwa path file lokal benar-benar ada agar Home, Monitor,
+  /// History, dan Profile selalu menampilkan foto yang 100% sinkron.
+  static bool isValidPhotoSource(String? raw) {
+    if (raw == null) return false;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('data:image/')) {
+      return true;
+    }
+    if (!kIsWeb) {
+      try {
+        return File(trimmed).existsSync();
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /// Decode `data:image/...;base64,...` menjadi bytes untuk `Image.memory`.
+  static Uint8List? decodeDataUri(String? uri) {
+    if (uri == null || !uri.startsWith('data:image/')) return null;
+    final commaIdx = uri.indexOf(',');
+    if (commaIdx == -1 || commaIdx + 1 >= uri.length) return null;
+    try {
+      return base64Decode(uri.substring(commaIdx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Prioritas: foto kustom Driving Buddy -> foto Google -> null (inisial huruf).
+  static String? resolveDisplayPhoto() {
+    if (isValidPhotoSource(photoNotifier.value)) {
+      return photoNotifier.value!.trim();
+    }
+    if (isValidPhotoSource(googlePhotoNotifier.value)) {
+      return googlePhotoNotifier.value!.trim();
+    }
+    final authUrl = FirebaseAuth.instance.currentUser?.photoURL;
+    if (isValidPhotoSource(authUrl)) {
+      return authUrl!.trim();
+    }
+    return null;
   }
 
   /// Saat logout: bersihkan state sesi aktif, tapi JANGAN hapus cache per-akun

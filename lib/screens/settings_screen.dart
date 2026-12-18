@@ -12,6 +12,8 @@ import '../services/sos_service.dart';
 import '../services/theme_service.dart';
 import '../services/language_service.dart';
 import '../routes/app_routes.dart';
+import '../widgets/theme_reveal_overlay.dart';
+import '../widgets/ui/db_ui.dart';
 
 // ============================================================================
 // SETTINGS SCREEN (Akun, Audio Alarm & Pengaturan — Luxury GT)
@@ -26,7 +28,13 @@ class AccountSettingsScreen extends StatefulWidget {
   State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
 }
 
-class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
+class _AccountSettingsScreenState extends State<AccountSettingsScreen>
+    with TickerProviderStateMixin {
+  final ThemeRevealController _themeReveal = ThemeRevealController();
+  final GlobalKey _systemTileKey = GlobalKey();
+  final GlobalKey _autoTimeTileKey = GlobalKey();
+  final GlobalKey _lightTileKey = GlobalKey();
+  final GlobalKey _darkTileKey = GlobalKey();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _sosController1 = TextEditingController();
@@ -168,12 +176,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         await _loadAlertSettings();
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('✅ Suara alarm berhasil diganti: $fileName'),
-              backgroundColor: AppColors.success,
-              behavior: SnackBarBehavior.floating,
-            ),
+          showDbToast(
+            context,
+            message: 'Suara alarm diperbarui: $fileName',
+            icon: Icons.music_note_rounded,
+            accentColor: AppColors.success,
           );
         }
       }
@@ -244,13 +251,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       final firestorePhoto = (profile?['customPhotoUrl'] ?? profile?['photoUrl']) as String?;
       final authPhoto = user?.photoURL;
       
-      final photo = (cachedPhoto != null && cachedPhoto.trim().isNotEmpty)
-          ? cachedPhoto.trim()
-          : (firestorePhoto != null && firestorePhoto.trim().isNotEmpty
-              ? firestorePhoto.trim()
-              : (authPhoto != null && authPhoto.trim().isNotEmpty
-                  ? authPhoto.trim()
-                  : null));
+      final photo = AccountConfig.isValidPhotoSource(cachedPhoto)
+          ? cachedPhoto!.trim()
+          : (AccountConfig.isValidPhotoSource(firestorePhoto)
+              ? firestorePhoto!.trim()
+              : (AccountConfig.isValidPhotoSource(authPhoto)
+                  ? authPhoto!.trim()
+                  : AccountConfig.resolveDisplayPhoto()));
 
       if (photo != null && photo.isNotEmpty) {
         await AccountConfig.setCustomPhoto(photo, userEmail: email, uid: user?.uid);
@@ -304,9 +311,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 75,
       );
       if (picked == null) return;
 
@@ -330,23 +337,23 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           _userPhotoUrl = finalUrl;
           _isUploadingPhoto = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Foto profil berhasil diperbarui & disimpan di Firebase!'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
+        showDbToast(
+          context,
+          message: LanguageService.instance.isEnglish
+              ? 'Profile photo updated.'
+              : 'Foto profil berhasil diperbarui.',
+          icon: Icons.check_circle_rounded,
+          accentColor: AppColors.success,
         );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isUploadingPhoto = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gagal mengunggah foto: $e'),
-            backgroundColor: AppColors.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
+        showDbToast(
+          context,
+          message: 'Gagal mengunggah foto: $e',
+          icon: Icons.error_outline_rounded,
+          accentColor: AppColors.danger,
         );
       }
     }
@@ -374,12 +381,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       _isLoggedIn = name.isNotEmpty || email.isNotEmpty;
     });
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ Profil & Kontak SOS tersimpan'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-        ),
+      showDbToast(
+        context,
+        message: LanguageService.instance.isEnglish
+            ? 'Profile & SOS contacts saved.'
+            : 'Profil & Kontak SOS tersimpan.',
+        icon: Icons.check_circle_rounded,
+        accentColor: AppColors.success,
       );
     }
   }
@@ -417,8 +425,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (context, _) {
         final isDark = ThemeService.instance.isDarkMode;
 
-        return Scaffold(
-          backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
+        return ThemeRevealHost(
+          controller: _themeReveal,
+          child: Scaffold(
+            backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
           body: ListView(
             physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.zero,
@@ -616,7 +626,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
         ],
       ),
-    );
+    ),
+  );
   },
 );
   }
@@ -917,16 +928,22 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           child: Column(
             children: [
               // 0. Opsi Default Sistem HP
-              _buildThemeOptionTile(
-                mode: AppThemeMode.system,
-                currentMode: currentMode,
-                icon: Icons.smartphone_rounded,
-                title: LanguageService.instance.s.themeSystem,
-                subtitle: LanguageService.instance.s.themeSystemDesc,
-                badge: LanguageService.instance.isEnglish ? 'Default' : 'Bawaan',
-                badgeColor: const Color(0xFF3B82F6),
-                isDark: isDark,
-                onTap: () => themeService.setThemeMode(AppThemeMode.system),
+              KeyedSubtree(
+                key: _systemTileKey,
+                child: _buildThemeOptionTile(
+                  mode: AppThemeMode.system,
+                  currentMode: currentMode,
+                  icon: Icons.smartphone_rounded,
+                  title: LanguageService.instance.s.themeSystem,
+                  subtitle: LanguageService.instance.s.themeSystemDesc,
+                  badge: LanguageService.instance.isEnglish ? 'Default' : 'Bawaan',
+                  badgeColor: const Color(0xFF3B82F6),
+                  isDark: isDark,
+                  onTap: () => _switchThemeWithReveal(
+                    AppThemeMode.system,
+                    _systemTileKey,
+                  ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -936,16 +953,22 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 ),
               ),
               // 1. Opsi Otomatis Waktu (16:00 - 04:00)
-              _buildThemeOptionTile(
-                mode: AppThemeMode.autoTime,
-                currentMode: currentMode,
-                icon: Icons.access_time_filled_rounded,
-                title: LanguageService.instance.s.themeAutoTime,
-                subtitle: LanguageService.instance.s.themeAutoTimeDesc,
-                badge: LanguageService.instance.isEnglish ? 'Recommended' : 'Disarankan',
-                badgeColor: const Color(0xFF10B981),
-                isDark: isDark,
-                onTap: () => themeService.setThemeMode(AppThemeMode.autoTime),
+              KeyedSubtree(
+                key: _autoTimeTileKey,
+                child: _buildThemeOptionTile(
+                  mode: AppThemeMode.autoTime,
+                  currentMode: currentMode,
+                  icon: Icons.access_time_filled_rounded,
+                  title: LanguageService.instance.s.themeAutoTime,
+                  subtitle: LanguageService.instance.s.themeAutoTimeDesc,
+                  badge: LanguageService.instance.isEnglish ? 'Recommended' : 'Disarankan',
+                  badgeColor: const Color(0xFF10B981),
+                  isDark: isDark,
+                  onTap: () => _switchThemeWithReveal(
+                    AppThemeMode.autoTime,
+                    _autoTimeTileKey,
+                  ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -956,14 +979,20 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
 
               // 2. Opsi Mode Terang
-              _buildThemeOptionTile(
-                mode: AppThemeMode.light,
-                currentMode: currentMode,
-                icon: Icons.light_mode_rounded,
-                title: LanguageService.instance.s.themeLight,
-                subtitle: LanguageService.instance.s.themeLightDesc,
-                isDark: isDark,
-                onTap: () => themeService.setThemeMode(AppThemeMode.light),
+              KeyedSubtree(
+                key: _lightTileKey,
+                child: _buildThemeOptionTile(
+                  mode: AppThemeMode.light,
+                  currentMode: currentMode,
+                  icon: Icons.light_mode_rounded,
+                  title: LanguageService.instance.s.themeLight,
+                  subtitle: LanguageService.instance.s.themeLightDesc,
+                  isDark: isDark,
+                  onTap: () => _switchThemeWithReveal(
+                    AppThemeMode.light,
+                    _lightTileKey,
+                  ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -974,19 +1003,62 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
 
               // 3. Opsi Mode Abu-abu Gelap
-              _buildThemeOptionTile(
-                mode: AppThemeMode.dark,
-                currentMode: currentMode,
-                icon: Icons.dark_mode_rounded,
-                title: LanguageService.instance.s.themeDark,
-                subtitle: LanguageService.instance.s.themeDarkDesc,
-                isDark: isDark,
-                onTap: () => themeService.setThemeMode(AppThemeMode.dark),
+              KeyedSubtree(
+                key: _darkTileKey,
+                child: _buildThemeOptionTile(
+                  mode: AppThemeMode.dark,
+                  currentMode: currentMode,
+                  icon: Icons.dark_mode_rounded,
+                  title: LanguageService.instance.s.themeDark,
+                  subtitle: LanguageService.instance.s.themeDarkDesc,
+                  isDark: isDark,
+                  onTap: () => _switchThemeWithReveal(
+                    AppThemeMode.dark,
+                    _darkTileKey,
+                  ),
+                ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  void _switchThemeWithReveal(AppThemeMode nextMode, GlobalKey tileKey) {
+    final ts = ThemeService.instance;
+    final wasDark = ts.isDarkMode;
+    final bool willBeDark;
+    switch (nextMode) {
+      case AppThemeMode.dark:
+        willBeDark = true;
+      case AppThemeMode.light:
+        willBeDark = false;
+      case AppThemeMode.system:
+        willBeDark =
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                Brightness.dark;
+      case AppThemeMode.autoTime:
+        willBeDark = ThemeService.isNightTime();
+    }
+    if (wasDark == willBeDark) {
+      ts.setThemeMode(nextMode);
+      return;
+    }
+    Offset origin = MediaQuery.of(context).size.center(Offset.zero);
+    final box = tileKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null) {
+      origin = box.localToGlobal(Offset(box.size.width - 28, box.size.height / 2));
+    }
+    _themeReveal.trigger(
+      context: context,
+      tapGlobalPos: origin,
+      goingDark: willBeDark,
+      applyTheme: () => ts.setThemeMode(nextMode),
+      vsync: this,
+      onStateChanged: () {
+        if (mounted) setState(() {});
+      },
     );
   }
 
@@ -1896,21 +1968,29 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                                   ),
                                 )
                               : (_userPhotoUrl != null && _userPhotoUrl!.isNotEmpty)
-                                  ? (_userPhotoUrl!.startsWith('http')
-                                      ? Image.network(
-                                          _userPhotoUrl!,
+                                  ? (_userPhotoUrl!.startsWith('data:image/')
+                                      ? Image.memory(
+                                          AccountConfig.decodeDataUri(_userPhotoUrl!)!,
                                           fit: BoxFit.cover,
                                           width: 88,
                                           height: 88,
-                                          errorBuilder: (_, __, ___) => _buildAvatarFallback(),
+                                          errorBuilder: (_, _, _) => _buildAvatarFallback(),
                                         )
-                                      : Image.file(
-                                          File(_userPhotoUrl!),
-                                          fit: BoxFit.cover,
-                                          width: 88,
-                                          height: 88,
-                                          errorBuilder: (_, __, ___) => _buildAvatarFallback(),
-                                        ))
+                                      : _userPhotoUrl!.startsWith('http')
+                                          ? Image.network(
+                                              _userPhotoUrl!,
+                                              fit: BoxFit.cover,
+                                              width: 88,
+                                              height: 88,
+                                              errorBuilder: (_, _, _) => _buildAvatarFallback(),
+                                            )
+                                          : Image.file(
+                                              File(_userPhotoUrl!),
+                                              fit: BoxFit.cover,
+                                              width: 88,
+                                              height: 88,
+                                              errorBuilder: (_, _, _) => _buildAvatarFallback(),
+                                            ))
                                   : _buildAvatarFallback(),
                         ),
                       ),

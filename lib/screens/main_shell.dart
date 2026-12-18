@@ -16,9 +16,9 @@ import '../services/firebase_service.dart';
 import '../services/language_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/db_ui.dart';
-import 'history_screen.dart';
-import 'home_screen.dart';
-import 'monitor_screen.dart';
+import 'history_screen_v2.dart';
+import 'home_screen_v2.dart';
+import 'monitor_screen_v2.dart';
 
 // ============================================================================
 // MAIN SHELL — Navigasi bawah + Asisten Suara Siaga Global
@@ -35,7 +35,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late int _currentIndex;
-  final GlobalKey<MonitorScreenState> _monitorKey = GlobalKey();
+  final GlobalKey<MonitorScreenV2State> _monitorKey = GlobalKey();
   final NearbyPlacesController _nearbyController = NearbyPlacesController();
   late final VoiceBuddyController _voiceBuddyController;
 
@@ -72,6 +72,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
     final curEmail = AuthService.currentUser?.email;
     AccountConfig.getPhotoUrl(userEmail: curEmail);
+    AccountConfig.getGooglePhoto(userEmail: curEmail);
     SessionService.syncPendingOfflineSessions();
   }
 
@@ -94,13 +95,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (_currentIndex == 1 &&
         index != 1 &&
         _monitorKey.currentState?.isMonitoring == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Selesaikan perjalanan terlebih dahulu sebelum berpindah halaman.',
-          ),
-          duration: Duration(seconds: 2),
-        ),
+      final isEn = LanguageService.instance.isEnglish;
+      showDbToast(
+        context,
+        message: isEn
+            ? 'Finish your current trip before switching tabs.'
+            : 'Selesaikan perjalanan terlebih dahulu sebelum berpindah halaman.',
+        icon: Icons.directions_car_rounded,
+        accentColor: DbColors.orange,
+        duration: const Duration(seconds: 2),
       );
       return;
     }
@@ -126,7 +129,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               body: IndexedStack(
                 index: _currentIndex,
                 children: [
-                  CockpitScreen(
+                  HomeScreenV2(
                     isActive: _currentIndex == 0,
                     onStartMonitoring: () {
                       _switchToTab(1);
@@ -134,16 +137,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         _monitorKey.currentState?.startFromExternal();
                       });
                     },
+                    onOpenHistory: () => _switchToTab(2),
                     nearbyController: _nearbyController,
                     voiceBuddyController: _voiceBuddyController,
                   ),
-                  MonitorScreen(
+                  MonitorScreenV2(
                     key: _monitorKey,
                     isActive: _currentIndex == 1,
                     nearbyController: _nearbyController,
                     voiceBuddyController: _voiceBuddyController,
                   ),
-                  const HistoryScreen(),
+                  HistoryScreenV2(isActive: _currentIndex == 2),
                 ],
               ),
               bottomNavigationBar: Container(

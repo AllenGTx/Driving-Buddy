@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import '../routes/app_routes.dart';
 import '../services/language_service.dart';
 import '../services/sos_service.dart';
+import '../services/theme_service.dart';
 
 /// Validator dan Dialog Pemeriksaan Pra-Perjalanan (Pre-Trip Safety Verification)
 /// Memastikan Layanan Lokasi (GPS) aktif dan minimal 1 Kontak Darurat SOS telah diisi.
@@ -160,38 +161,48 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = ThemeService.instance.isDarkMode;
     final isEn = LanguageService.instance.isEnglish;
+    final dialogBg = isDark ? const Color(0xFF131924) : Colors.white;
+    final dialogBorder = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : const Color(0xFFE2E8F0);
+    final ink = isDark ? Colors.white : const Color(0xFF0F172A);
+    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final cancelBorder = isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : const Color(0xFFCBD5E1);
 
     final title = (!_status.isLocationReady && !_status.hasSos)
-        ? (isEn ? 'Safety Verification Required' : 'Verifikasi Keselamatan Wajib')
+        ? (isEn ? 'Safety Verification' : 'Verifikasi Keselamatan')
         : (!_status.isLocationReady)
-            ? (isEn ? 'Location (GPS) Required' : 'Layanan Lokasi (GPS) Wajib Aktif')
-            : (isEn ? 'SOS Contact Required' : 'Kontak Darurat SOS Wajib Diisi');
+            ? (isEn ? 'Location (GPS) Required' : 'Layanan Lokasi (GPS) Diperlukan')
+            : (isEn ? 'SOS Contact Required' : 'Kontak Darurat SOS Diperlukan');
 
     final subtitle = (!_status.isLocationReady && !_status.hasSos)
         ? (isEn
-            ? 'Before starting your trip, Driving Buddy requires active GPS location and at least 1 emergency SOS contact for driver safety.'
-            : 'Sebelum memulai sesi berkendara, Driving Buddy mewajibkan Anda untuk menyalakan lokasi dan mengisi minimal 1 kontak darurat SOS.')
+            ? 'Enable GPS location and set at least 1 emergency SOS contact before starting.'
+            : 'Aktifkan lokasi (GPS) dan isi minimal 1 kontak darurat SOS sebelum memulai.')
         : (!_status.isLocationReady)
             ? (isEn
-                ? 'Active GPS is required to record real-time speed, travel route, and pinpoint your coordinates in case of an emergency.'
-                : 'Lokasi (GPS) wajib aktif untuk merekam kecepatan aktual, rute perjalanan, dan titik koordinat jika terjadi kondisi darurat.')
+                ? 'Active GPS records real-time speed, route, and coordinates during emergencies.'
+                : 'GPS aktif dibutuhkan untuk kecepatan, rute, dan titik koordinat darurat.')
             : (isEn
-                ? 'For your safety, at least 1 WhatsApp emergency contact is required to automatically receive alerts if severe microsleep is detected.'
-                : 'Demi keselamatan Anda, minimal 1 kontak WhatsApp darurat wajib diisi agar sistem dapat mengirim peringatan otomatis saat terjadi microsleep.');
+                ? 'At least 1 WhatsApp emergency contact is required for automatic microsleep alerts.'
+                : 'Minimal 1 kontak WhatsApp darurat wajib diisi untuk peringatan darurat otomatis.');
 
     return Dialog(
-      backgroundColor: const Color(0xFF0F172A),
-      elevation: 24,
+      backgroundColor: dialogBg,
+      elevation: isDark ? 20 : 12,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: dialogBorder),
       ),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 400),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,59 +210,60 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
               // Icon Header
               Center(
                 child: Container(
-                  width: 58,
-                  height: 58,
+                  width: 50,
+                  height: 50,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.16),
+                    color: const Color(0xFFF26B1D).withValues(alpha: isDark ? 0.16 : 0.10),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.35),
-                      width: 1.5,
+                      color: const Color(0xFFF26B1D).withValues(alpha: 0.32),
+                      width: 1.2,
                     ),
                   ),
                   child: const Icon(
                     Icons.shield_rounded,
                     color: Color(0xFFF26B1D),
-                    size: 30,
+                    size: 26,
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
               // Title
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16.5,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 0.3,
+                  letterSpacing: -0.2,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
 
               // Subtitle
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF94A3B8),
+                style: TextStyle(
+                  color: muted,
                   fontSize: 12,
                   height: 1.4,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
 
               // ── CARD 1: SYARAT LOKASI (GPS) ──
               _buildRequirementCard(
+                isDark: isDark,
                 icon: Icons.location_on_rounded,
-                title: isEn ? '1. Device Location (GPS)' : '1. Layanan Lokasi (GPS)',
+                title: isEn ? 'Location (GPS)' : 'Layanan Lokasi (GPS)',
                 isReady: _status.isLocationReady,
                 statusText: _status.isLocationReady
-                    ? (isEn ? 'Location Active' : 'Lokasi Aktif & Siaga')
-                    : (isEn ? 'Location Disabled' : 'Lokasi Belum Aktif'),
-                actionText: isEn ? 'Turn On Location' : 'Nyalakan Lokasi',
+                    ? (isEn ? 'Active & Ready' : 'Aktif & Siaga')
+                    : (isEn ? 'Not enabled' : 'Belum aktif'),
+                actionText: isEn ? 'Enable' : 'Aktifkan',
                 onAction: _handleEnableLocation,
                 accentColor: const Color(0xFF3B82F6),
               ),
@@ -259,17 +271,18 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
 
               // ── CARD 2: SYARAT KONTAK SOS ──
               _buildRequirementCard(
+                isDark: isDark,
                 icon: Icons.emergency_rounded,
-                title: isEn ? '2. SOS Emergency Contact' : '2. Kontak Darurat SOS',
+                title: isEn ? 'Emergency SOS' : 'Kontak Darurat SOS',
                 isReady: _status.hasSos,
                 statusText: _status.hasSos
-                    ? (isEn ? 'SOS Contact Ready' : 'Kontak Terdaftar')
-                    : (isEn ? 'Not Set (Min. 1 Number)' : 'Belum Ada (Min. 1 Nomor)'),
-                actionText: isEn ? 'Fill Now' : 'Isi Sekarang',
+                    ? (isEn ? 'Contact ready' : 'Kontak terdaftar')
+                    : (isEn ? 'Min. 1 number' : 'Belum diisi'),
+                actionText: isEn ? 'Set up' : 'Atur',
                 onAction: _handleFillSos,
                 accentColor: const Color(0xFFEF4444),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
               // ── BUTTON ACTIONS ──
               Row(
@@ -280,8 +293,8 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context, false),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF94A3B8),
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+                        foregroundColor: muted,
+                        side: BorderSide(color: cancelBorder),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -319,28 +332,27 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
                           borderRadius: BorderRadius.circular(12),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        elevation: 4,
+                        elevation: 0,
                       ),
                       icon: _isChecking
                           ? const SizedBox(
-                              width: 16,
-                              height: 16,
+                              width: 15,
+                              height: 15,
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
                           : Icon(
                               (_status.isLocationReady && _status.hasSos)
                                   ? Icons.play_arrow_rounded
                                   : Icons.refresh_rounded,
-                              size: 18,
+                              size: 17,
                             ),
                       label: Text(
                         (_status.isLocationReady && _status.hasSos)
                             ? (isEn ? 'Start Trip' : 'Mulai Perjalanan')
-                            : (isEn ? 'Recheck Status' : 'Periksa Status'),
+                            : (isEn ? 'Recheck' : 'Periksa Status'),
                         style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.3,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -355,6 +367,7 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
   }
 
   Widget _buildRequirementCard({
+    required bool isDark,
     required IconData icon,
     required String title,
     required bool isReady,
@@ -363,15 +376,22 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
     required VoidCallback onAction,
     required Color accentColor,
   }) {
+    final cardBg = isDark ? const Color(0xFF1B2433) : const Color(0xFFF8FAFC);
+    final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
+    final readyBorder = const Color(0xFF10B981).withValues(alpha: isDark ? 0.35 : 0.30);
+    final pendingBorder = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : const Color(0xFFE2E8F0);
+    final statusErrorColor =
+        isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.9),
+        color: cardBg,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isReady
-              ? const Color(0xFF10B981).withValues(alpha: 0.4)
-              : const Color(0xFFEF4444).withValues(alpha: 0.35),
+          color: isReady ? readyBorder : pendingBorder,
         ),
       ),
       child: Row(
@@ -379,18 +399,18 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
         children: [
           // Icon Box
           Container(
-            width: 36,
-            height: 36,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: isReady
-                  ? const Color(0xFF10B981).withValues(alpha: 0.18)
-                  : accentColor.withValues(alpha: 0.18),
+                  ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.18 : 0.12)
+                  : accentColor.withValues(alpha: isDark ? 0.18 : 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
               isReady ? Icons.check_circle_rounded : icon,
               color: isReady ? const Color(0xFF10B981) : accentColor,
-              size: 20,
+              size: 18,
             ),
           ),
           const SizedBox(width: 10),
@@ -403,22 +423,24 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: titleColor,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     Container(
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: isReady ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                        color: isReady
+                            ? const Color(0xFF10B981)
+                            : statusErrorColor,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -427,9 +449,11 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
                       child: Text(
                         statusText,
                         style: TextStyle(
-                          color: isReady ? const Color(0xFF10B981) : const Color(0xFFF87171),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                          color: isReady
+                              ? const Color(0xFF10B981)
+                              : statusErrorColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -440,7 +464,7 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
 
           // Action Button if not ready
           if (!isReady)
@@ -449,7 +473,7 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
               style: ElevatedButton.styleFrom(
                 backgroundColor: accentColor,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(
@@ -460,8 +484,8 @@ class _PreTripSafetyDialogState extends State<PreTripSafetyDialog>
               child: Text(
                 actionText,
                 style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),

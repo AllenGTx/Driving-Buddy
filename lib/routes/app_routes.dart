@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../auth_screen.dart';
-import '../driving_card_screen.dart';
+import '../screens/driving_card_screen_v2.dart';
 import '../screens/main_shell.dart';
-import '../screens/home_screen.dart';
-import '../screens/monitor_screen.dart';
-import '../screens/history_screen.dart';
+import '../screens/home_screen_v2.dart';
+import '../screens/monitor_screen_v2.dart';
+import '../screens/history_screen_v2.dart';
 import '../screens/settings_screen.dart';
 import '../screens/splash_screen.dart';
 import '../screens/welcome_screen.dart';
@@ -42,7 +42,7 @@ class AppRoutes {
         final args = routeSettings.arguments as Map<String, dynamic>?;
         if (args != null) {
           return MaterialPageRoute(
-            builder: (_) => DrivingCardScreen(
+            builder: (_) => DrivingCardScreenV2(
               durationSeconds: args['durationSeconds'] as int? ?? 0,
               drivingScore: args['drivingScore'] as int? ?? 100,
               totalMicrosleeps: args['totalMicrosleeps'] as int? ?? 0,
@@ -54,7 +54,7 @@ class AppRoutes {
           );
         }
         return MaterialPageRoute(
-          builder: (_) => const DrivingCardScreen(
+          builder: (_) => const DrivingCardScreenV2(
             durationSeconds: 0,
             drivingScore: 100,
             totalMicrosleeps: 0,
@@ -67,19 +67,19 @@ class AppRoutes {
       // Standalone direct page navigation if needed
       case '/home-standalone':
         return MaterialPageRoute(
-          builder: (_) => const CockpitScreen(),
+          builder: (_) => const HomeScreenV2(),
           settings: routeSettings,
         );
 
       case '/monitor-standalone':
         return MaterialPageRoute(
-          builder: (_) => const MonitorScreen(isActive: true),
+          builder: (_) => const MonitorScreenV2(isActive: true),
           settings: routeSettings,
         );
 
       case '/history-standalone':
         return MaterialPageRoute(
-          builder: (_) => const HistoryScreen(),
+          builder: (_) => const HistoryScreenV2(),
           settings: routeSettings,
         );
 

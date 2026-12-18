@@ -349,7 +349,21 @@ class AuthService {
 
       return downloadUrl;
     } catch (e) {
-      debugPrint('Firebase Storage upload error: $e. Fallback ke path lokal.');
+      debugPrint('Firebase Storage upload error: $e. Fallback ke Firestore Base64.');
+      try {
+        final bytes = await file.readAsBytes();
+        if (bytes.length <= 700 * 1024) {
+          final dataUri = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+          await firestore.collection('users').doc(user.uid).set({
+            'photoUrl': dataUri,
+            'customPhotoUrl': dataUri,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          return dataUri;
+        }
+      } catch (dbErr) {
+        debugPrint('Firestore Base64 avatar fallback error: $dbErr');
+      }
       return file.path;
     }
   }

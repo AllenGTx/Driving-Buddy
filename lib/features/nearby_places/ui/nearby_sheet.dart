@@ -432,11 +432,11 @@ class _NearbyPlacesSheetState extends State<NearbyPlacesSheet>
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  'Cari $catName live di app Maps bawaan HP',
+                  'Cari $catName di Google Maps',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w500,
                     color: isDark
                         ? AppColors.darkTextSecondary
@@ -1099,6 +1099,30 @@ class _PlaceTile extends StatelessWidget {
   final VoidCallback onNavigate;
   final VoidCallback onOpen;
 
+  static String _thumbnailAssetFor(NearbyPlace p) {
+    final name = p.name.toLowerCase();
+    final cat = p.categoryKey.toLowerCase();
+    if (name.contains('indomaret')) {
+      return 'assets/images/pitstops/pitstop_indomaret.jpg';
+    }
+    if (name.contains('alfamart') || name.contains('alfamidi')) {
+      return 'assets/images/pitstops/pitstop_alfamart.jpg';
+    }
+    if (cat == 'spbu' || name.contains('spbu') || name.contains('pertamina')) {
+      return 'assets/images/pitstops/pitstop_spbu.jpg';
+    }
+    if (cat == 'lodging' ||
+        name.contains('hotel') ||
+        name.contains('motel') ||
+        name.contains('inn')) {
+      return 'assets/images/pitstops/pitstop_hotel.jpg';
+    }
+    if (cat == 'minimarket') {
+      return 'assets/images/pitstops/pitstop_indomaret.jpg';
+    }
+    return 'assets/images/pitstops/pitstop_rest_area.jpg';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -1115,18 +1139,24 @@ class _PlaceTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: PlacesStyle.orange50,
-                  borderRadius: BorderRadius.circular(PlacesStyle.radiusXl),
-                  border: Border.all(color: PlacesStyle.orange200),
-                ),
-                child: Icon(
-                  place.category?.icon ?? Icons.place_rounded,
-                  size: 22,
-                  color: PlacesStyle.copper,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: Image.asset(
+                    _thumbnailAssetFor(place),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
+                      color: PlacesStyle.orange50,
+                      alignment: Alignment.center,
+                      child: Icon(
+                        place.category?.icon ?? Icons.place_rounded,
+                        size: 22,
+                        color: PlacesStyle.copper,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),

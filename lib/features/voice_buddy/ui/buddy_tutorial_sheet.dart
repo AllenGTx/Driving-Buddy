@@ -1,9 +1,9 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/app_colors.dart';
 import '../../../services/language_service.dart';
 import '../../../services/theme_service.dart';
-import '../buddy_tts_service.dart';
 import '../buddy_voice_config.dart';
 
 Future<void> showBuddyTutorialSheet(BuildContext context) async {
@@ -30,7 +30,7 @@ class _BuddyTutorialSheetBody extends StatefulWidget {
 
 class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
   late final TextEditingController _nameCtrl;
-  final BuddyTtsService _previewTts = BuddyTtsService();
+  final AudioPlayer _previewPlayer = AudioPlayer();
   bool _testingVoice = false;
 
   @override
@@ -39,30 +39,31 @@ class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
     _nameCtrl = TextEditingController(
       text: BuddyVoiceConfig.instance.rawCustomNickname,
     );
+    _previewPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _testingVoice = false);
+    });
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _previewTts.dispose();
+    _previewPlayer.dispose();
     super.dispose();
   }
 
   Future<void> _previewVoice(BuddyVoiceProfile profile, bool isEn) async {
-    if (_testingVoice) return;
-    setState(() => _testingVoice = true);
+    final asset = isEn
+        ? 'audio/${profile.name}/preview_en.mp3'
+        : 'audio/${profile.name}/preview.mp3';
     try {
-      final nick = BuddyVoiceConfig.instance.rawCustomNickname.trim().isNotEmpty
-          ? BuddyVoiceConfig.instance.rawCustomNickname.trim()
-          : profile.defaultNickname;
-      final sampleText = isEn
-          ? 'Hi! I am $nick, ready to keep you company and help you stay safe on the road.'
-          : 'Halo! Aku $nick, siap menemani perjalananmu supaya tetap aman dan menyenangkan.';
-      await _previewTts.speakReply(
-        profile: profile,
-        text: sampleText,
-      );
-    } finally {
+      await _previewPlayer.stop();
+      if (_testingVoice) {
+        if (mounted) setState(() => _testingVoice = false);
+        return;
+      }
+      if (mounted) setState(() => _testingVoice = true);
+      await _previewPlayer.play(AssetSource(asset));
+    } catch (_) {
       if (mounted) setState(() => _testingVoice = false);
     }
   }
@@ -153,55 +154,47 @@ class _BuddyTutorialSheetBodyState extends State<_BuddyTutorialSheetBody> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _buildGuideStep(
                     numLabel: '1',
-                    title: isEn
-                        ? 'Just Call Out Their Name'
-                        : 'Sapa Langsung Tanpa Sentuh Layar',
+                    title: isEn ? 'Wake Hands-Free' : 'Panggil Tanpa Sentuh',
                     desc: isEn
-                        ? 'Turn on Voice Buddy on the Home screen, then simply say "$activeNick", "Hey $activeNick", or use the Push-to-Talk button while driving.'
-                        : 'Nyalakan Asisten Suara di Beranda, lalu cukup sapa "$activeNick", "Hei $activeNick", atau tekan tombol bicara di layar Berkendara.',
+                        ? 'Say "$activeNick" or hold the voice bar while driving.'
+                        : 'Ucapkan "$activeNick" atau tahan tombol bicara saat mengemudi.',
                     textPrimary: textPrimary,
                     textSec: textSec,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _buildGuideStep(
                     numLabel: '2',
-                    title: isEn
-                        ? 'Find Rest Stops & Chat Along the Way'
-                        : 'Cari Tempat Istirahat & Teman Ngobrol',
+                    title: isEn ? 'Find Pitstops & Chat' : 'Cari Pitstop & Ngobrol',
                     desc: isEn
-                        ? 'Ask "Help me find a rest stop nearby", "Where is the nearest gas station?", or just chat casually to keep your drive fun and relaxed.'
-                        : 'Tanyakan "Tolong cari tempat istirahat terdekat", "SPBU paling dekat di mana?", atau ajak ngobrol santai supaya perjalanan tidak jenuh.',
+                        ? 'Ask for nearby gas stations, rest stops, or casual chat.'
+                        : 'Minta cari SPBU, rest area terdekat, atau teman ngobrol santai.',
                     textPrimary: textPrimary,
                     textSec: textSec,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _buildGuideStep(
                     numLabel: '3',
-                    title: isEn
-                        ? 'Gentle Reminders When You Feel Tired'
-                        : 'Pengingat Lembut Saat Mulai Lelah',
+                    title: isEn ? 'Gentle Fatigue Alerts' : 'Pengingat Saat Lelah',
                     desc: isEn
-                        ? 'When your eyes look sleepy or you yawn often, $activeNick will gently remind you to take a quick break. Tap the glowing orb anytime to interrupt.'
-                        : 'Saat matamu mulai sayu atau sering menguap, $activeNick akan menyapamu dengan lembut untuk beristirahat sejenak. Ketuk bola cahaya kapan saja untuk menyela.',
+                        ? '$activeNick checks in if you seem sleepy; tap the orb to interrupt.'
+                        : '$activeNick menyapa lembut saat mengantuk; ketuk orb untuk menyela.',
                     textPrimary: textPrimary,
                     textSec: textSec,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _buildGuideStep(
                     numLabel: '4',
-                    title: isEn
-                        ? 'Play Your Favorite Songs'
-                        : 'Putar Lagu Favoritmu',
+                    title: isEn ? 'Play Music by Voice' : 'Putar Lagu via Suara',
                     desc: isEn
-                        ? 'Just say "Play [song title] by [artist]" (e.g., "Play Lantas by Juicy Luicy"). The music will appear in the Dynamic Island at the top.'
-                        : 'Cukup ucapkan "Putar lagu [judul] oleh [penyanyi]" (contoh: "Putar lagu Lantas oleh Juicy Luicy"). Lagu akan langsung tampil di Dynamic Island.',
+                        ? 'Say "Play [song] by [artist]" to stream in Dynamic Island.'
+                        : 'Ucapkan "Putar lagu [judul]" untuk tampil di Dynamic Island.',
                     textPrimary: textPrimary,
                     textSec: textSec,
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   Text(
                     isEn ? 'Choose Your Buddy' : 'Pilih Suara Buddy Kamu',
                     style: TextStyle(
